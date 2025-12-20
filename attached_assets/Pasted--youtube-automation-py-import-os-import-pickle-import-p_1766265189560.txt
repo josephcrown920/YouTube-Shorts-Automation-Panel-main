@@ -1,0 +1,115 @@
+# youtube_automation.py
+import os
+import pickle
+import pandas as pd
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+from moviepy.editor import VideoFileClip
+import openai
+from datetime import datetime
+from watchdog.observers import Observer
+from watchdog.events import FileSystemEventHandler
+import time
+
+# --- CONFIG ---
+OPENAI_API_KEY = "YOUR_OPENAI_API_KEY"  # Replace with your OpenAI key
+VIDEO_FOLDER = "Raw_Videos"
+PROCESSED_FOLDER = "AI_Processed/Clips"
+CSV_FILE = "AI_Processed/Metadata_CSV/shorts_data.csv"
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+
+# Create folders if they don't exist
+os.makedirs(VIDEO_FOLDER, exist_ok=True)
+os.makedirs(PROCESSED_FOLDER, exist_ok=True)
+os.makedirs(os.path.dirname(CSV_FILE), exist_ok=True)
+
+# Load or initialize CSV
+if os.path.exists(CSV_FILE):
+    df = pd.read_csv(CSV_FILE)
+else:
+    df = pd.DataFrame(columns=["filename","youtube_id","title","views","upload_time"])
+    df.to_csv(CSV_FILE, index=False)
+
+# --- YOUTUBE AUTH ---
+def youtube_authenticate():
+    creds = None
+    if os.path.exists("token.pickle"):
+        with open("token.pickle", "rb") as token:
+            creds = pickle.load(token)
+    if not creds:
+        flow = InstalledAppFlow.from_client_secrets_file("client_secrets.json", SCOPES)
+        creds = flow.run_console()
+        with open("token.pickle", "wb") as token:
+            pickle.dump(creds, token)
+    return build("youtube", "v3", credentials=creds)
+
+youtube = youtube_authenticate()
+
+# --- AI TITLE/HOOK GENERATION ---
+openai.api_key = OPENAI_API_KEY
+def generate_title_hook(filename):
+    prompt = f"Generate a catchy YouTube Shorts title and description for a video named {filename}."
+    response = openai.Completion.create(
+        engine="text-davinci-003",
+        prompt=prompt,
+        max_tokens=50
+    )
+    text = response.choices[0].text.strip().split("\n")
+    title = text[0][:100]  # limit title
+    description = "\n".join(text[1:])[:5000]  # limit description
+    return title, description
+
+# --- VIDEO PROCESSING ---
+def process_video(filepath):
+    clip = VideoFileClip(filepath)
+    duration = clip.duration
+    # Trim to max 60 seconds for Shorts
+    if duration > 60:
+        clip = clip.subclip(0, 60)
+    new_path = os.path.join(PROCESSED_FOLDER, os.path.basename(filepath))
+    clip.write_videofile(new_path, codec="libx264", audio_codec="aac", verbose=False, logger=None)
+    return new_path
+
+# --- UPLOAD TO YOUTUBE ---
+def upload_video(filepath):
+    title, description = generate_title_hook(os.path.basename(filepath))
+    request = youtube.videos().insert(
+        part="snippet,status",
+        body={
+            "snippet": {"title": title, "description": description, "tags":["shorts"], "categoryId":"22"},
+            "status": {"privacyStatus": "public"}
+        },
+        media_body=filepath
+    )
+    response = request.execute()
+    youtube_id = response["id"]
+    return youtube_id, title
+
+# --- WATCHDOG EVENT ---
+class NewVideoHandler(FileSystemEventHandler):
+    def on_created(self, event):
+        if not event.is_directory and event.src_path.lower().endswith((".mp4",".mov")):
+            try:
+                print(f"Processing {event.src_path}")
+                processed_path = process_video(event.src_path)
+                youtube_id, title = upload_video(processed_path)
+                df.loc[len(df)] = [os.path.basename(event.src_path), youtube_id, title, 0, datetime.now()]
+                df.to_csv(CSV_FILE, index=False)
+                print(f"Uploaded {title} as {youtube_id}")
+            except Exception as e:
+                print(f"Error: {e}")
+
+# --- RUN AUTOMATION ---
+event_handler = NewVideoHandler()
+observer = Observer()
+observer.schedule(event_handler, VIDEO_FOLDER, recursive=False)
+observer.start()
+
+print("YouTube Shorts automation running... Drop videos into the Raw_Videos folder.")
+
+try:
+    while True:
+        time.sleep(10)
+except KeyboardInterrupt:
+    observer.stop()
+observer.join()
