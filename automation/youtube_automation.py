@@ -69,7 +69,8 @@ def youtube_authenticate():
         flow = InstalledAppFlow.from_client_secrets_file(
             str(CREDENTIALS_FILE), SCOPES
         )
-        creds = flow.run_console()
+        # Use run_local_server for modern OAuth flow
+        creds = flow.run_local_server(port=0, open_browser=False)
         
         # Save token for future use
         with open(TOKEN_FILE, "wb") as token:
