@@ -12,7 +12,7 @@ import pandas as pd
 from pathlib import Path
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
-from moviepy.editor import VideoFileClip
+from moviepy import VideoFileClip
 from openai import OpenAI
 from datetime import datetime
 from watchdog.observers import Observer
