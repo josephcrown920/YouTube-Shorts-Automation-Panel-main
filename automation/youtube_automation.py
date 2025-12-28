@@ -10,7 +10,9 @@ import json
 import pickle
 import pandas as pd
 from pathlib import Path
+from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
+from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from moviepy import VideoFileClip
 from openai import OpenAI
@@ -26,9 +28,9 @@ VIDEO_FOLDER = PROJECT_DIR / "Raw_Videos"
 PROCESSED_FOLDER = PROJECT_DIR / "AI_Processed" / "Clips"
 CSV_FILE = PROJECT_DIR / "AI_Processed" / "Metadata_CSV" / "shorts_data.csv"
 CREDENTIALS_FILE = PROJECT_DIR / "automation" / "google_credentials.json"
-TOKEN_FILE = PROJECT_DIR / "automation" / "token.pickle"
+TOKEN_FILE = PROJECT_DIR / "automation" / "token.json"
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"]
 
 # Get API keys from environment variables
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
@@ -55,26 +57,31 @@ def youtube_authenticate():
     
     # Load existing token if available
     if TOKEN_FILE.exists():
-        with open(TOKEN_FILE, "rb") as token:
-            creds = pickle.load(token)
+        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
     
     # Create new credentials if needed
     if not creds or not creds.valid:
-        if not CREDENTIALS_FILE.exists():
-            raise FileNotFoundError(
-                f"Google credentials file not found at {CREDENTIALS_FILE}. "
-                "Please set GOOGLE_CREDENTIALS_JSON environment variable with the JSON content."
+        if creds and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+        else:
+            if not CREDENTIALS_FILE.exists():
+                setup_credentials()
+            
+            if not CREDENTIALS_FILE.exists():
+                raise FileNotFoundError(
+                    f"Google credentials file not found at {CREDENTIALS_FILE}. "
+                    "Please set GOOGLE_CREDENTIALS_JSON environment variable with the JSON content."
+                )
+            
+            flow = InstalledAppFlow.from_client_secrets_file(
+                str(CREDENTIALS_FILE), SCOPES
             )
+            # Use run_local_server for modern OAuth flow
+            creds = flow.run_local_server(port=5001, open_browser=False)
         
-        flow = InstalledAppFlow.from_client_secrets_file(
-            str(CREDENTIALS_FILE), SCOPES
-        )
-        # Use run_local_server for modern OAuth flow
-        creds = flow.run_local_server(port=5001, open_browser=False)
-        
-        # Save token for future use
-        with open(TOKEN_FILE, "wb") as token:
-            pickle.dump(creds, token)
+        # Save the credentials for the next run
+        with open(TOKEN_FILE, 'w') as token:
+            token.write(creds.to_json())
     
     return build("youtube", "v3", credentials=creds)
 
