@@ -1,0 +1,68 @@
+# YouTube Shorts Automation Engine
+
+## Overview
+
+This is a full-stack automation system for converting videos into YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI, and automatically uploads to YouTube using Google APIs.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React with TypeScript
+- **Build Tool**: Vite with custom configuration for Replit integration
+- **Routing**: Wouter for lightweight client-side routing
+- **State Management**: TanStack React Query for server state and data fetching
+- **UI Components**: shadcn/ui component library built on Radix UI primitives
+- **Styling**: Tailwind CSS with custom theme configuration and CSS variables for theming
+
+### Backend Architecture
+- **Runtime**: Node.js with Express
+- **Language**: TypeScript with ESM modules
+- **API Structure**: RESTful endpoints defined in `shared/routes.ts` with Zod validation schemas
+- **Process Management**: Child process spawning for Python automation script execution
+
+### Automation Engine
+- **Language**: Python 3
+- **Video Processing**: MoviePy for video editing and trimming
+- **AI Integration**: OpenAI API for generating titles and descriptions
+- **YouTube Upload**: Google API Python client with OAuth 2.0 authentication
+- **File Monitoring**: Watchdog library for filesystem event detection
+- **Data Storage**: Pandas with CSV for metadata tracking
+
+### Data Flow
+1. Videos placed in `Raw_Videos/` folder trigger watchdog events
+2. Python automation script processes videos (trim to 60s)
+3. OpenAI generates engaging titles and descriptions
+4. Processed videos uploaded to YouTube via Google API
+5. Metadata stored in CSV file under `AI_Processed/Metadata_CSV/`
+
+### Database Schema
+- **Users Table**: Basic authentication with id, username, password
+- **Shorts Table**: Tracks uploaded shorts with filename, youtube_id, title, description, views, upload_time, processed status
+
+## External Dependencies
+
+### APIs and Services
+- **OpenAI API**: Used for AI-generated titles and descriptions (requires `OPENAI_API_KEY` environment variable)
+- **Google YouTube Data API v3**: Handles video uploads to YouTube (requires `GOOGLE_CREDENTIALS_JSON` environment variable with OAuth 2.0 credentials)
+
+### Database
+- **PostgreSQL**: Uses Drizzle ORM with PostgreSQL dialect (requires `DATABASE_URL` environment variable)
+
+### Key Python Packages
+- `openai` - AI text generation
+- `moviepy` - Video processing and editing
+- `google-api-python-client` - YouTube API integration
+- `google-auth-oauthlib` - Google OAuth authentication
+- `watchdog` - Filesystem monitoring
+- `pandas` - Data management and CSV handling
+- `ffmpeg` - Video encoding (system dependency)
+
+### Key Node.js Packages
+- `@tanstack/react-query` - Data fetching and caching
+- `drizzle-orm` - Database ORM
+- `express` - HTTP server
+- `zod` - Runtime type validation
