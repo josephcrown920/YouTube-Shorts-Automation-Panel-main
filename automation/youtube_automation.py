@@ -18,6 +18,7 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 import time
 from pathlib import Path
+import pandas as pd
 
 # --- CONFIG ---
 SCRIPT_DIR = Path(__file__).parent
@@ -43,7 +44,6 @@ os.makedirs(PROCESSED_FOLDER, exist_ok=True)
 os.makedirs(CSV_FILE.parent, exist_ok=True)
 
 # Load or initialize CSV
-import pandas as pd
 if CSV_FILE.exists():
     df = pd.read_csv(CSV_FILE)
 else:
@@ -96,8 +96,12 @@ def generate_title_hook(filename):
             model="gpt-3.5-turbo",
             messages=[
                 {
+                    "role": "system",
+                    "content": "You are a YouTube Shorts expert. Create viral titles and descriptions."
+                },
+                {
                     "role": "user",
-                    "content": f"Generate a catchy YouTube Shorts title (max 100 chars) and a 2-3 line description for a video named: {filename}. Format: TITLE\n\nDESCRIPTION"
+                    "content": f"Generate a catchy YouTube Shorts title (max 100 chars) and a 2-3 line description for a video named: {filename}. Format: TITLE\\n\\nDESCRIPTION"
                 }
             ],
             max_tokens=150
@@ -197,7 +201,7 @@ class NewVideoHandler(FileSystemEventHandler):
         self.processing.add(event.src_path)
         
         try:
-            print(f"\nNew video detected: {event.src_path}")
+            print(f"\\nNew video detected: {event.src_path}")
             
             # Give file time to fully copy
             time.sleep(2)
@@ -218,6 +222,7 @@ class NewVideoHandler(FileSystemEventHandler):
                 "views": 0,
                 "upload_time": datetime.now()
             }
+            global df
             df.loc[len(df)] = new_row
             df.to_csv(CSV_FILE, index=False)
             
@@ -230,20 +235,6 @@ class NewVideoHandler(FileSystemEventHandler):
             self.processing.discard(event.src_path)
 
 
-# --- SAVE CREDENTIALS TO FILE ---
-def setup_credentials():
-    """Save Google credentials from environment variable to file"""
-    if GOOGLE_CREDENTIALS and not CREDENTIALS_FILE.exists():
-        try:
-            creds_data = json.loads(GOOGLE_CREDENTIALS)
-            with open(CREDENTIALS_FILE, "w") as f:
-                json.dump(creds_data, f)
-            print(f"Credentials saved to {CREDENTIALS_FILE}")
-        except Exception as e:
-            print(f"Error saving credentials: {e}")
-
-
-# --- MAIN RUN ---
 def run_automation():
     """Start the YouTube Shorts automation"""
     print("=" * 60)
@@ -255,9 +246,6 @@ def run_automation():
     print("\nDrop MP4 videos into the Raw_Videos folder to begin automation.")
     print("Press Ctrl+C to stop.")
     print("=" * 60)
-    
-    # Setup credentials if needed
-    setup_credentials()
     
     try:
         # Authenticate with YouTube
