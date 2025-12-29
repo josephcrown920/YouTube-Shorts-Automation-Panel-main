@@ -7,11 +7,8 @@ Monitors a folder for new videos, processes them, generates titles with AI, and 
 import os
 import sys
 import json
-import pickle
-import pandas as pd
-from pathlib import Path
+import google_auth_oauthlib.flow
 from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from moviepy import VideoFileClip
@@ -20,6 +17,7 @@ from datetime import datetime
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 import time
+from pathlib import Path
 
 # --- CONFIG ---
 SCRIPT_DIR = Path(__file__).parent
@@ -27,22 +25,25 @@ PROJECT_DIR = SCRIPT_DIR.parent
 VIDEO_FOLDER = PROJECT_DIR / "Raw_Videos"
 PROCESSED_FOLDER = PROJECT_DIR / "AI_Processed" / "Clips"
 CSV_FILE = PROJECT_DIR / "AI_Processed" / "Metadata_CSV" / "shorts_data.csv"
-CREDENTIALS_FILE = PROJECT_DIR / "automation" / "google_credentials.json"
 TOKEN_FILE = PROJECT_DIR / "automation" / "token.json"
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"]
+# Combined scopes for uploading and metadata management
+SCOPES = [
+    'https://www.googleapis.com/auth/youtube.upload',
+    'https://www.googleapis.com/auth/youtube.force-ssl',
+    'https://www.googleapis.com/auth/youtube.readonly'
+]
 
 # Get API keys from environment variables
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-GOOGLE_CREDENTIALS = os.getenv("GOOGLE_CREDENTIALS_JSON", "")
 
 # Create folders if they don't exist
 os.makedirs(VIDEO_FOLDER, exist_ok=True)
 os.makedirs(PROCESSED_FOLDER, exist_ok=True)
 os.makedirs(CSV_FILE.parent, exist_ok=True)
-os.makedirs(CREDENTIALS_FILE.parent, exist_ok=True)
 
 # Load or initialize CSV
+import pandas as pd
 if CSV_FILE.exists():
     df = pd.read_csv(CSV_FILE)
 else:
@@ -52,7 +53,7 @@ else:
 
 # --- YOUTUBE AUTH ---
 def youtube_authenticate():
-    """Authenticate with YouTube API using OAuth2"""
+    """Authenticate with YouTube API using OAuth2 and Replit-friendly flow"""
     creds = None
     
     # Load existing token if available
@@ -64,22 +65,18 @@ def youtube_authenticate():
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
-            if not CREDENTIALS_FILE.exists():
-                setup_credentials()
+            # Replit friendly: Use GOOGLE_CREDENTIALS_JSON from environment
+            secret_data = os.environ.get('GOOGLE_CREDENTIALS_JSON')
+            if not secret_data:
+                raise ValueError("GOOGLE_CREDENTIALS_JSON environment variable not set.")
+                
+            flow = google_auth_oauthlib.flow.InstalledAppFlow.from_client_config(
+                json.loads(secret_data), SCOPES)
             
-            if not CREDENTIALS_FILE.exists():
-                raise FileNotFoundError(
-                    f"Google credentials file not found at {CREDENTIALS_FILE}. "
-                    "Please set GOOGLE_CREDENTIALS_JSON environment variable with the JSON content."
-                )
-            
-            flow = InstalledAppFlow.from_client_secrets_file(
-                str(CREDENTIALS_FILE), SCOPES
-            )
-            # Use run_local_server for modern OAuth flow
+            # Use run_local_server for modern OAuth flow, Replit-friendly
             creds = flow.run_local_server(port=5001, open_browser=False)
         
-        # Save the credentials for the next run
+        # Save the token for the next run
         with open(TOKEN_FILE, 'w') as token:
             token.write(creds.to_json())
     
