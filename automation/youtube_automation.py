@@ -53,7 +53,7 @@ else:
 
 # --- YOUTUBE AUTH ---
 def youtube_authenticate():
-    """Authenticate with YouTube API using OAuth2 and Replit-friendly flow"""
+    """Authenticate with YouTube API using OAuth2 with manual code entry fallback"""
     creds = None
     
     # Load existing token if available
@@ -73,8 +73,31 @@ def youtube_authenticate():
             flow = google_auth_oauthlib.flow.InstalledAppFlow.from_client_config(
                 json.loads(secret_data), SCOPES)
             
-            # Use run_local_server for modern OAuth flow, Replit-friendly
-            creds = flow.run_local_server(port=5001, open_browser=False)
+            # Replit and mobile friendly: Use console flow for manual code entry
+            # This allows users on mobile to copy-paste the code back
+            auth_url, _ = flow.authorization_url(prompt='consent', access_type='offline')
+            
+            print("\n" + "="*60)
+            print("MOBILE/REMOTE AUTHENTICATION REQUIRED")
+            print("="*60)
+            print(f"1. Open this URL in your browser:\n\n{auth_url}\n")
+            print("2. Sign in and authorize the application.")
+            print("3. Copy the 'Authorization Code' from the browser (the part after ?code=).")
+            print("4. Paste it here and press Enter.")
+            print("="*60 + "\n")
+            
+            # Read code from console
+            code = input("Enter Authorization Code: ").strip()
+            
+            # Check if it's a full URL and extract the code if so
+            if "code=" in code:
+                import urllib.parse
+                parsed = urllib.parse.urlparse(code)
+                code = urllib.parse.parse_qs(parsed.query).get('code', [code])[0]
+            
+            # Fetch token using the code
+            flow.fetch_token(code=code)
+            creds = flow.credentials
         
         # Save the token for the next run
         with open(TOKEN_FILE, 'w') as token:
