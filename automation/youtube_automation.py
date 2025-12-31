@@ -73,8 +73,10 @@ def youtube_authenticate():
             flow = google_auth_oauthlib.flow.InstalledAppFlow.from_client_config(
                 json.loads(secret_data), SCOPES)
             
+            # Use OOB (Out-of-Band) redirect URI for manual copy-paste
+            flow.redirect_uri = 'urn:ietf:wg:oauth:2.0:oob'
+            
             # Replit and mobile friendly: Use console flow for manual code entry
-            # This allows users on mobile to copy-paste the code back
             auth_url, _ = flow.authorization_url(prompt='consent', access_type='offline')
             
             print("\n" + "="*60)
