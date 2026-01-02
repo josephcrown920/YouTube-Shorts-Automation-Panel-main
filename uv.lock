@@ -889,6 +889,7 @@ dependencies = [
     { name = "openai" },
     { name = "pandas" },
     { name = "pytz" },
+    { name = "requests" },
     { name = "watchdog" },
 ]
 
@@ -901,6 +902,7 @@ requires-dist = [
     { name = "openai", specifier = ">=2.14.0" },
     { name = "pandas", specifier = ">=2.3.3" },
     { name = "pytz", specifier = ">=2025.2" },
+    { name = "requests", specifier = ">=2.32.5" },
     { name = "watchdog", specifier = ">=6.0.0" },
 ]
 
