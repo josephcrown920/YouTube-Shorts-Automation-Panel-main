@@ -167,9 +167,39 @@ def process_video(filepath):
         return None
 
 
+import requests
+
+# --- TELEGRAM NOTIFICATIONS ---
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+
+def send_telegram_message(message):
+    \"\"\"Send notification to Telegram\"\"\"
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        print("✗ Telegram credentials missing, skipping notification")
+        return False
+    
+    try:
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+        payload = {
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": message,
+            "parse_mode": "HTML"
+        }
+        response = requests.post(url, json=payload)
+        if response.status_code == 200:
+            print("✓ Telegram notification sent")
+            return True
+        else:
+            print(f"✗ Failed to send Telegram message: {response.text}")
+            return False
+    except Exception as e:
+        print(f"✗ Error sending Telegram message: {e}")
+        return False
+
 # --- UPLOAD TO YOUTUBE ---
 def upload_video(filepath, youtube_client):
-    """Upload processed video to YouTube"""
+    \"\"\"Upload processed video to YouTube\"\"\"
     try:
         title, description = generate_title_hook(Path(filepath).name)
         
@@ -189,7 +219,12 @@ def upload_video(filepath, youtube_client):
         
         response = request.execute()
         youtube_id = response["id"]
+        video_url = f"https://youtube.com/shorts/{youtube_id}"
         print(f"Uploaded: {title} (ID: {youtube_id})")
+        
+        # Send Telegram notification
+        notification_text = f"YTSHORTS is Live! 🔥\n\n{video_url}"
+        send_telegram_message(notification_text)
         
         return youtube_id, title
     except Exception as e:
