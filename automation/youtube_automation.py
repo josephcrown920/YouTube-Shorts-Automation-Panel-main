@@ -19,6 +19,7 @@ from watchdog.events import FileSystemEventHandler
 import time
 from pathlib import Path
 import pandas as pd
+import requests
 
 # --- CONFIG ---
 SCRIPT_DIR = Path(__file__).parent
@@ -37,6 +38,8 @@ SCOPES = [
 
 # Get API keys from environment variables
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 # Create folders if they don't exist
 os.makedirs(VIDEO_FOLDER, exist_ok=True)
@@ -74,12 +77,11 @@ def youtube_authenticate():
                 json.loads(secret_data), SCOPES)
             
             # Use run_local_server for modern OAuth flow, Replit-friendly
-            # This is the standard flow, manual entry is only used if token.json is missing
             try:
-                # Try run_local_server first as it's the most seamless
+                # Try run_local_server first
                 creds = flow.run_local_server(port=5001, open_browser=False)
             except Exception:
-                # Fallback to manual entry if local server fails
+                # Fallback to manual entry
                 flow.redirect_uri = 'urn:ietf:wg:oauth:2.0:oob'
                 auth_url, _ = flow.authorization_url(prompt='consent', access_type='offline')
                 
@@ -106,7 +108,6 @@ def youtube_authenticate():
 def generate_title_hook(filename):
     """Generate catchy YouTube Shorts title and description using OpenAI"""
     if not OPENAI_API_KEY:
-        # Fallback if no API key
         return f"Check out this short!", f"Video: {filename}"
     
     try:
@@ -145,7 +146,6 @@ def process_video(filepath):
         clip = VideoFileClip(filepath)
         duration = clip.duration
         
-        # Trim to max 60 seconds for Shorts
         if duration > 60:
             clip = clip.subclip(0, 60)
         
@@ -167,14 +167,9 @@ def process_video(filepath):
         return None
 
 
-import requests
-
 # --- TELEGRAM NOTIFICATIONS ---
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
-
 def send_telegram_message(message):
-    \"\"\"Send notification to Telegram\"\"\"
+    """Send notification to Telegram"""
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         print("✗ Telegram credentials missing, skipping notification")
         return False
@@ -197,9 +192,10 @@ def send_telegram_message(message):
         print(f"✗ Error sending Telegram message: {e}")
         return False
 
+
 # --- UPLOAD TO YOUTUBE ---
 def upload_video(filepath, youtube_client):
-    \"\"\"Upload processed video to YouTube\"\"\"
+    """Upload processed video to YouTube"""
     try:
         title, description = generate_title_hook(Path(filepath).name)
         
@@ -244,21 +240,24 @@ class NewVideoHandler(FileSystemEventHandler):
         if event.is_directory:
             return
         
-        filepath = event.src_path.lower()
-        if not filepath.endswith((".mp4", ".mov", ".avi", ".mkv")):
+        filepath = event.src_path
+        filename = os.path.basename(filepath).lower()
+        if not filename.endswith((".mp4", ".mov", ".avi", ".mkv")):
             return
         
-        # Avoid processing the same file twice
         if event.src_path in self.processing:
             return
         
         self.processing.add(event.src_path)
         
         try:
-            print(f"\\nNew video detected: {event.src_path}")
+            print(f"\nNew video detected: {event.src_path}")
             
-            # Give file time to fully copy
-            time.sleep(2)
+            # Wait for file to be fully written
+            file_size = -1
+            while file_size != os.path.getsize(event.src_path):
+                file_size = os.path.getsize(event.src_path)
+                time.sleep(2)
             
             processed_path = process_video(event.src_path)
             if not processed_path:
@@ -288,7 +287,11 @@ class NewVideoHandler(FileSystemEventHandler):
         finally:
             self.processing.discard(event.src_path)
 
+    def on_moved(self, event):
+        self.on_created(event)
 
+
+# --- MAIN RUN ---
 def run_automation():
     """Start the YouTube Shorts automation"""
     print("=" * 60)
