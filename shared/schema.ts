@@ -1,37 +1,65 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
-});
-
-export const shorts = pgTable("shorts", {
-  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-  filename: text("filename").notNull(),
-  youtubeId: text("youtube_id"),
+export const songs = pgTable("songs", {
+  id: serial("id").primaryKey(),
   title: text("title").notNull(),
-  description: text("description"),
-  views: integer("views").default(0),
-  uploadTime: timestamp("upload_time").defaultNow(),
-  processed: boolean("processed").default(false),
-  createdAt: timestamp("created_at").defaultNow(),
+  artist: text("artist").notNull(),
+  albumArt: text("album_art").notNull(),
+  releaseDate: text("release_date").notNull(),
+  streamCount: integer("stream_count").default(0),
+  audioUrl: text("audio_url").notNull(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const nfts = pgTable("nfts", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  imageUrl: text("image_url").notNull(),
+  price: text("price").notNull(),
+  edition: text("edition").notNull(),
+  dropDate: text("drop_date"),
 });
 
-export const insertShortSchema = createInsertSchema(shorts).omit({
-  id: true,
-  createdAt: true,
+export const merchandise = pgTable("merchandise", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  price: text("price").notNull(),
+  imageUrl: text("image_url").notNull(),
+  category: text("category").notNull(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
-export type Short = typeof shorts.$inferSelect;
-export type InsertShort = z.infer<typeof insertShortSchema>;
+export const btsContent = pgTable("bts_content", {
+  id: serial("id").primaryKey(),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+  thumbnailUrl: text("thumbnail_url"),
+});
+
+export const perks = pgTable("perks", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  tier: text("tier").notNull(),
+  icon: text("icon").notNull(),
+});
+
+export const insertSongSchema = createInsertSchema(songs).omit({ id: true });
+export const insertNftSchema = createInsertSchema(nfts).omit({ id: true });
+export const insertMerchandiseSchema = createInsertSchema(merchandise).omit({ id: true });
+export const insertBtsSchema = createInsertSchema(btsContent).omit({ id: true });
+export const insertPerkSchema = createInsertSchema(perks).omit({ id: true });
+
+export type Song = typeof songs.$inferSelect;
+export type InsertSong = z.infer<typeof insertSongSchema>;
+export type Nft = typeof nfts.$inferSelect;
+export type InsertNft = z.infer<typeof insertNftSchema>;
+export type Merchandise = typeof merchandise.$inferSelect;
+export type InsertMerchandise = z.infer<typeof insertMerchandiseSchema>;
+export type BtsContent = typeof btsContent.$inferSelect;
+export type InsertBts = z.infer<typeof insertBtsSchema>;
+export type Perk = typeof perks.$inferSelect;
+export type InsertPerk = z.infer<typeof insertPerkSchema>;
