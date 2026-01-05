@@ -12,8 +12,8 @@ export default function NftsPage() {
   return (
     <div className="min-h-screen bg-black text-white p-6 md:p-12">
       <header className="mb-12">
-        <h1 className="text-4xl font-bold tracking-tight mb-2">NFT Drops</h1>
-        <p className="text-white/60">Exclusive digital collectibles from OTM Records</p>
+        <h1 className="text-5xl font-black tracking-tighter mb-2 uppercase">NFT Gallery</h1>
+        <p className="text-primary font-bold tracking-[0.3em] uppercase text-xs">Exclusive Digital Drops</p>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
