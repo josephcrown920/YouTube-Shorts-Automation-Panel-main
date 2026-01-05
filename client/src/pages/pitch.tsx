@@ -35,11 +35,11 @@ export default function PitchPage() {
   return (
     <div className="min-h-screen bg-black text-white p-6 md:p-12">
       <header className="mb-12">
-        <h1 className="text-4xl font-bold tracking-tight mb-2 flex items-center gap-3">
-          AI Pitching Machine
+        <h1 className="text-5xl font-black tracking-tighter mb-2 flex items-center gap-3 uppercase">
+          AI Pitch Machine
           <Sparkles className="h-8 w-8 text-primary" />
         </h1>
-        <p className="text-white/60">Automated industry outreach for Out The Mud Records LTD</p>
+        <p className="text-primary font-bold tracking-[0.3em] uppercase text-xs">Out The Mud Records LTD</p>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">

@@ -42,8 +42,8 @@ export default function MusicPage() {
   return (
     <div className="min-h-screen bg-black text-white p-6 md:p-12">
       <header className="mb-12">
-        <h1 className="text-4xl font-bold tracking-tight mb-2">Music Dashboard</h1>
-        <p className="text-white/60">Real-time DSP synchronization enabled</p>
+        <h1 className="text-5xl font-black tracking-tighter mb-2 uppercase">OTM Records Dashboard</h1>
+        <p className="text-primary font-bold tracking-[0.3em] uppercase text-xs">NBA Josh / Out The Mud Records LTD</p>
       </header>
 
       {upcoming.length > 0 && (

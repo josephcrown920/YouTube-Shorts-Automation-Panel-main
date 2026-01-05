@@ -18,7 +18,8 @@ export default function PerksPage() {
   return (
     <div className="min-h-screen bg-black text-white p-6 md:p-12">
       <header className="mb-12 text-center max-w-2xl mx-auto">
-        <h1 className="text-5xl font-bold tracking-tight mb-4">Show Perks</h1>
+        <h1 className="text-6xl font-black tracking-tighter mb-4 uppercase">Live Matches</h1>
+        <p className="text-primary font-bold tracking-[0.3em] uppercase text-sm mb-6">Show Perks & Event Access</p>
         <p className="text-white/60 text-lg text-pretty">Join the movement. Access exclusive benefits and experience NBA Josh like never before.</p>
       </header>
 

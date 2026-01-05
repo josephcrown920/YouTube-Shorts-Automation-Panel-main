@@ -19,6 +19,7 @@ function Router() {
       <Route path="/" component={MusicPage} />
       <Route path="/music" component={MusicPage} />
       <Route path="/nfts" component={NftsPage} />
+      <Route path="/matches" component={PerksPage} />
       <Route path="/merch" component={MerchPage} />
       <Route path="/bts" component={BtsPage} />
       <Route path="/perks" component={PerksPage} />
