@@ -1,5 +1,5 @@
 import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { Music, Ticket, ShoppingBag, Camera, Star, Home } from "lucide-react";
+import { Music, Ticket, ShoppingBag, Camera, Star, Home, Send } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 const items = [
