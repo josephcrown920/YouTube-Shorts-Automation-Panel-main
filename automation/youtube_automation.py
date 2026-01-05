@@ -49,8 +49,12 @@ os.makedirs(CSV_FILE.parent, exist_ok=True)
 # Load or initialize CSV
 if CSV_FILE.exists():
     df = pd.read_csv(CSV_FILE)
+    # Ensure new columns exist
+    for col in ["likes", "comments"]:
+        if col not in df.columns:
+            df[col] = 0
 else:
-    df = pd.DataFrame(columns=["filename", "youtube_id", "title", "views", "upload_time"])
+    df = pd.DataFrame(columns=["filename", "youtube_id", "title", "views", "likes", "comments", "upload_time"])
     df.to_csv(CSV_FILE, index=False)
 
 
@@ -108,7 +112,7 @@ def youtube_authenticate():
 def generate_title_hook(filename):
     """Generate catchy YouTube Shorts title and description using OpenAI"""
     if not OPENAI_API_KEY:
-        return f"Check out this short!", f"Video: {filename}"
+        return f"Check out this short!", f"Video: {filename} #shorts #viral"
     
     try:
         client = OpenAI(api_key=OPENAI_API_KEY)
@@ -117,11 +121,11 @@ def generate_title_hook(filename):
             messages=[
                 {
                     "role": "system",
-                    "content": "You are a YouTube Shorts expert. Create viral titles and descriptions."
+                    "content": "You are a YouTube Shorts expert. Create viral, SEO-optimized titles and descriptions. Always include 3-5 relevant hashtags and a strong call to action."
                 },
                 {
                     "role": "user",
-                    "content": f"Generate a catchy YouTube Shorts title (max 100 chars) and a 2-3 line description for a video named: {filename}. Format: TITLE\\n\\nDESCRIPTION"
+                    "content": f"Generate a catchy YouTube Shorts title (max 100 chars) and a 2-3 line description with hashtags for a video named: {filename}. Format: TITLE\\n\\nDESCRIPTION"
                 }
             ],
             max_tokens=150
@@ -133,10 +137,38 @@ def generate_title_hook(filename):
         title = parts[0].strip()[:100]
         description = parts[1].strip() if len(parts) > 1 else ""
         
+        # Ensure #shorts is in description
+        if "#shorts" not in description.lower():
+            description += "\n\n#shorts #viral #automation"
+            
         return title, description
     except Exception as e:
         print(f"Error generating title: {e}")
-        return f"Check out this short!", f"Video: {filename}"
+        return f"Check out this short!", f"Video: {filename} #shorts"
+
+
+# --- VIDEO STATISTICS ---
+def get_video_stats(youtube_id, youtube_client):
+    """Fetch views, likes, and comments for a video"""
+    try:
+        request = youtube_client.videos().list(
+            part="statistics",
+            id=youtube_id
+        )
+        response = request.execute()
+        
+        if not response["items"]:
+            return 0, 0, 0
+            
+        stats = response["items"][0]["statistics"]
+        return (
+            int(stats.get("viewCount", 0)),
+            int(stats.get("likeCount", 0)),
+            int(stats.get("commentCount", 0))
+        )
+    except Exception as e:
+        print(f"Error fetching stats for {youtube_id}: {e}")
+        return 0, 0, 0
 
 
 # --- VIDEO PROCESSING ---
@@ -244,9 +276,15 @@ class NewVideoHandler(FileSystemEventHandler):
         if not filename.endswith((".mp4", ".mov", ".avi", ".mkv")):
             return
 
-        # Check if already in CSV
+        # Check if already in CSV (Cycling logic: check last upload time)
         if any(df['filename'] == os.path.basename(filepath)):
-            return
+            row = df[df['filename'] == os.path.basename(filepath)].iloc[-1]
+            last_upload = pd.to_datetime(row['upload_time'])
+            days_since = (datetime.now() - last_upload).days
+            
+            # Cooldown period: 14 days for re-upload
+            if days_since < 14:
+                return
 
         self.processing.add(filepath)
         try:
@@ -272,6 +310,8 @@ class NewVideoHandler(FileSystemEventHandler):
                 "youtube_id": youtube_id,
                 "title": title,
                 "views": 0,
+                "likes": 0,
+                "comments": 0,
                 "upload_time": datetime.now()
             }
             global df
@@ -334,7 +374,19 @@ def run_automation():
     
     try:
         while True:
-            time.sleep(10)
+            # Periodically update stats for all videos in CSV
+            if not df.empty:
+                print("\nUpdating video statistics...")
+                for index, row in df.iterrows():
+                    yid = row['youtube_id']
+                    v, l, c = get_video_stats(yid, youtube_client)
+                    df.at[index, 'views'] = v
+                    df.at[index, 'likes'] = l
+                    df.at[index, 'comments'] = c
+                df.to_csv(CSV_FILE, index=False)
+                print("✓ Statistics updated")
+
+            time.sleep(3600)  # Check every hour
     except KeyboardInterrupt:
         print("\n\nShutting down...")
         observer.stop()
