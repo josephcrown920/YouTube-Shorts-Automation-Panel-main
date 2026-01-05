@@ -339,9 +339,9 @@ class NewVideoHandler(FileSystemEventHandler):
 
 # --- MAIN RUN ---
 def run_automation():
-    """Start the YouTube Shorts automation"""
+    """Start the YouTube Shorts automation by Nba Josh"""
     print("=" * 60)
-    print("YouTube Shorts Automation Engine")
+    print("YouTube Shorts Automation by Nba Josh")
     print("=" * 60)
     print(f"Monitoring folder: {VIDEO_FOLDER}")
     print(f"Output folder: {PROCESSED_FOLDER}")
