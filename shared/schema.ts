@@ -49,11 +49,21 @@ export const perks = pgTable("perks", {
   icon: text("icon").notNull(),
 });
 
+export const pitches = pgTable("pitches", {
+  id: serial("id").primaryKey(),
+  targetName: text("target_name").notNull(),
+  targetType: text("target_type").notNull(), // Radio, Playlist, Label, Venue
+  content: text("content").notNull(),
+  status: text("status").default("draft"),
+  createdAt: text("created_at").notNull(),
+});
+
 export const insertSongSchema = createInsertSchema(songs).omit({ id: true });
 export const insertNftSchema = createInsertSchema(nfts).omit({ id: true });
 export const insertMerchandiseSchema = createInsertSchema(merchandise).omit({ id: true });
 export const insertBtsSchema = createInsertSchema(btsContent).omit({ id: true });
 export const insertPerkSchema = createInsertSchema(perks).omit({ id: true });
+export const insertPitchSchema = createInsertSchema(pitches).omit({ id: true });
 
 export type Song = typeof songs.$inferSelect;
 export type InsertSong = z.infer<typeof insertSongSchema>;
@@ -65,3 +75,5 @@ export type BtsContent = typeof btsContent.$inferSelect;
 export type InsertBts = z.infer<typeof insertBtsSchema>;
 export type Perk = typeof perks.$inferSelect;
 export type InsertPerk = z.infer<typeof insertPerkSchema>;
+export type Pitch = typeof pitches.$inferSelect;
+export type InsertPitch = z.infer<typeof insertPitchSchema>;

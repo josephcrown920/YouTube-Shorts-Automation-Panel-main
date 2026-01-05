@@ -9,6 +9,7 @@ const items = [
   { title: "Merch", url: "/merch", icon: ShoppingBag },
   { title: "BTS", url: "/bts", icon: Camera },
   { title: "Perks", url: "/perks", icon: Star },
+  { title: "AI Pitcher", url: "/pitch", icon: Send },
 ];
 
 export function AppSidebar() {
