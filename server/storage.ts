@@ -48,8 +48,21 @@ export class MemStorage implements IStorage {
       artist: "NBA Josh", 
       albumArt: "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17", 
       releaseDate: "2024-01-01", 
-      streamCount: 150000, 
-      audioUrl: "#" 
+      streamCount: 154320, 
+      audioUrl: "#",
+      isUpcoming: false,
+      dspLink: "https://spotify.com"
+    });
+
+    this.createSong({ 
+      title: "Real Time Grind", 
+      artist: "NBA Josh", 
+      albumArt: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745", 
+      releaseDate: new Date(Date.now() + 86400000 * 3).toISOString(), // 3 days from now
+      streamCount: 0, 
+      audioUrl: "#",
+      isUpcoming: true,
+      dspLink: "https://apple.com"
     });
     
     this.createNft({

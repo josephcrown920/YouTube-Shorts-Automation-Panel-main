@@ -10,6 +10,8 @@ export const songs = pgTable("songs", {
   releaseDate: text("release_date").notNull(),
   streamCount: integer("stream_count").default(0),
   audioUrl: text("audio_url").notNull(),
+  isUpcoming: boolean("is_upcoming").default(false),
+  dspLink: text("dsp_link"),
 });
 
 export const nfts = pgTable("nfts", {
