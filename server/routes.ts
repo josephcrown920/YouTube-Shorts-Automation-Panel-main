@@ -1,68 +1,44 @@
 import type { Express } from "express";
-import type { Server } from "http";
-import { api } from "@shared/routes";
-import { startAutomation, stopAutomation, getAutomationStatus } from "./automation";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
 
-export async function registerRoutes(
-  httpServer: Server,
-  app: Express
-): Promise<Server> {
-  // Automation endpoints
-  app.get(api.automation.status.path, (req, res) => {
-    const status = getAutomationStatus();
-    res.json({
-      running: status.running,
-      startTime: status.startTime?.toISOString(),
-      processId: status.processId,
-      lastError: status.lastError,
-    });
-  });
-
-  app.post(api.automation.start.path, async (req, res) => {
-    try {
-      // Check if Google credentials are configured
-      if (!process.env.GOOGLE_CREDENTIALS_JSON) {
-        return res.status(400).json({
-          message: "Google credentials not configured. Please set GOOGLE_CREDENTIALS_JSON environment variable.",
-          field: "GOOGLE_CREDENTIALS_JSON",
-        });
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Real-time metrics simulation
+  setInterval(async () => {
+    const songs = await storage.getSongs();
+    songs.forEach(song => {
+      if (!song.isUpcoming) {
+        // Mocking real-time stream increases
+        song.streamCount = (song.streamCount || 0) + Math.floor(Math.random() * 5);
       }
+    });
+  }, 3000);
 
-      const status = await startAutomation();
-      res.json({
-        running: status.running,
-        startTime: status.startTime?.toISOString(),
-        message: "Automation started successfully",
-      });
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      res.status(400).json({
-        message: error,
-        field: "automation",
-      });
-    }
+  app.get("/api/songs", async (_req, res) => {
+    const songs = await storage.getSongs();
+    res.json(songs);
   });
 
-  app.post(api.automation.stop.path, async (req, res) => {
-    try {
-      const status = await stopAutomation();
-      res.json({
-        running: status.running,
-        message: "Automation stopped successfully",
-      });
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      res.status(400).json({
-        message: error,
-      });
-    }
+  app.get("/api/nfts", async (_req, res) => {
+    const nfts = await storage.getNfts();
+    res.json(nfts);
   });
 
-  // Shorts endpoints
-  app.get(api.shorts.list.path, async (req, res) => {
-    const { getShortsData } = await import("./shorts");
-    res.json(getShortsData());
+  app.get("/api/merchandise", async (_req, res) => {
+    const merch = await storage.getMerchandise();
+    res.json(merch);
   });
 
+  app.get("/api/bts", async (_req, res) => {
+    const bts = await storage.getBtsContent();
+    res.json(bts);
+  });
+
+  app.get("/api/perks", async (_req, res) => {
+    const perks = await storage.getPerks();
+    res.json(perks);
+  });
+
+  const httpServer = createServer(app);
   return httpServer;
 }
