@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@shared/routes";
-import { Play, Square, AlertCircle, CheckCircle2, Clock } from "lucide-react";
+import { Play, Square, AlertCircle, CheckCircle2, Clock, LayoutDashboard, Home as HomeIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
 
 export default function AutomationPage() {
   const queryClient = useQueryClient();
@@ -92,9 +93,25 @@ export default function AutomationPage() {
     <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-950 p-6">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2">YouTube Shorts Automation</h1>
-          <p className="text-gray-400">Automatically create, process, and upload YouTube Shorts</p>
+        <div className="mb-8 flex items-center justify-between">
+          <div>
+            <h1 className="text-4xl font-bold text-white mb-2">YouTube Shorts Automation by Nba Josh</h1>
+            <p className="text-gray-400">Automatically create, process, and upload YouTube Shorts</p>
+          </div>
+          <div className="flex gap-4">
+            <Link href="/dashboard">
+              <Button variant="outline" className="border-gray-700 bg-gray-800 text-white hover:bg-gray-700">
+                <LayoutDashboard className="w-4 h-4 mr-2" />
+                Dashboard
+              </Button>
+            </Link>
+            <Link href="/">
+              <Button variant="outline" className="border-gray-700 bg-gray-800 text-white hover:bg-gray-700">
+                <HomeIcon className="w-4 h-4 mr-2" />
+                Home
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {/* Status Card */}
