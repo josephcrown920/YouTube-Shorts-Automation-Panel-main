@@ -1,4 +1,4 @@
-import { Song, InsertSong, Nft, InsertNft, Merchandise, InsertMerchandise, BtsContent, InsertBts, Perk, InsertPerk } from "@shared/schema";
+import { Song, InsertSong, Nft, InsertNft, Merchandise, InsertMerchandise, BtsContent, InsertBts, Perk, InsertPerk, Pitch, InsertPitch } from "@shared/schema";
 
 export interface IStorage {
   // Songs
@@ -20,6 +20,10 @@ export interface IStorage {
   // Perks
   getPerks(): Promise<Perk[]>;
   createPerk(perk: InsertPerk): Promise<Perk>;
+
+  // Pitches
+  getPitches(): Promise<Pitch[]>;
+  createPitch(pitch: InsertPitch): Promise<Pitch>;
 }
 
 export class MemStorage implements IStorage {
@@ -28,6 +32,7 @@ export class MemStorage implements IStorage {
   private merchandise: Map<number, Merchandise>;
   private bts: Map<number, BtsContent>;
   private perks: Map<number, Perk>;
+  private pitches: Map<number, Pitch>;
   private currentIds: { [key: string]: number };
 
   constructor() {
@@ -36,7 +41,8 @@ export class MemStorage implements IStorage {
     this.merchandise = new Map();
     this.bts = new Map();
     this.perks = new Map();
-    this.currentIds = { songs: 1, nfts: 1, merch: 1, bts: 1, perks: 1 };
+    this.pitches = new Map();
+    this.currentIds = { songs: 1, nfts: 1, merch: 1, bts: 1, perks: 1, pitches: 1 };
     
     // Seed some initial data for NBA Josh / Out The Mud Records LTD
     this.seed();
@@ -135,6 +141,14 @@ export class MemStorage implements IStorage {
     const newPerk = { ...perk, id };
     this.perks.set(id, newPerk);
     return newPerk;
+  }
+
+  async getPitches(): Promise<Pitch[]> { return Array.from(this.pitches.values()); }
+  async createPitch(pitch: InsertPitch): Promise<Pitch> {
+    const id = this.currentIds.pitches++;
+    const newPitch = { ...pitch, id };
+    this.pitches.set(id, newPitch);
+    return newPitch;
   }
 }
 

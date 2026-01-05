@@ -39,5 +39,47 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(perks);
   });
 
+  app.get("/api/pitches", async (_req, res) => {
+    const pitches = await storage.getPitches();
+    res.json(pitches);
+  });
+
+  app.post("/api/generate-pitch", async (req, res) => {
+    const { targetName, targetType, context } = req.body;
+    
+    try {
+      const openai = new (await import("openai")).default({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const prompt = `You are a high-level music executive and manager for NBA Josh (Out The Mud Records LTD). 
+      Generate a professional and persuasive pitch to ${targetName} (${targetType}).
+      Context about the release/artist: ${context}
+      The tone should be street-smart yet highly professional, reflecting the "Out The Mud" brand.
+      Include a strong call to action.`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-5",
+        messages: [{ role: "user", content: prompt }],
+        max_completion_tokens: 1024,
+      });
+
+      const content = response.choices[0]?.message?.content || "";
+      const pitch = await storage.createPitch({
+        targetName,
+        targetType,
+        content,
+        status: "draft",
+        createdAt: new Date().toISOString()
+      });
+
+      res.json(pitch);
+    } catch (error) {
+      console.error("Pitch generation error:", error);
+      res.status(500).json({ error: "Failed to generate pitch" });
+    }
+  });
+
   return httpServer;
 }
