@@ -1,8 +1,8 @@
-# YouTube Shorts Automation Engine
+# YouTube Shorts Automation by Nba Josh
 
 ## Overview
 
-This is a full-stack automation system for converting videos into YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI, and automatically uploads to YouTube using Google APIs.
+This is a premium automation system built by Nba Josh for converting videos into viral YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI, and automatically uploads to YouTube using Google APIs.
 
 ## User Preferences
 

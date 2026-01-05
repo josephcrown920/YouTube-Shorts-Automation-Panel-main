@@ -60,8 +60,8 @@ export async function registerRoutes(
 
   // Shorts endpoints
   app.get(api.shorts.list.path, async (req, res) => {
-    // TODO: Get shorts from database when storage is updated
-    res.json([]);
+    const { getShortsData } = await import("./shorts");
+    res.json(getShortsData());
   });
 
   return httpServer;

@@ -10,8 +10,8 @@ export default function Home() {
         {/* Hero */}
         <div className="text-center mb-12 pt-12">
           <SiPython className="w-16 h-16 text-blue-500 mx-auto mb-4" />
-          <h1 className="text-4xl font-bold text-white mb-2">YouTube Shorts Automation</h1>
-          <p className="text-gray-400">Convert videos to viral YouTube Shorts automatically</p>
+          <h1 className="text-4xl font-bold text-white mb-2">YouTube Shorts Automation by Nba Josh</h1>
+          <p className="text-gray-400">Your AI-powered game-changer for viral content</p>
         </div>
 
         {/* Environment Status */}
