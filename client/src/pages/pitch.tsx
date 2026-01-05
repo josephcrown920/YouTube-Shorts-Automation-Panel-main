@@ -63,10 +63,11 @@ export default function PitchPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-zinc-900 border-white/10 text-white">
-                    <SelectItem value="Playlist">Playlist Curator</SelectItem>
+                    <SelectItem value="Spotify Playlist">Spotify Playlist</SelectItem>
+                    <SelectItem value="Apple Music Playlist">Apple Music Playlist</SelectItem>
+                    <SelectItem value="Audiomack Playlist">Audiomack Playlist</SelectItem>
                     <SelectItem value="Radio">Radio Station</SelectItem>
                     <SelectItem value="Label">Record Label</SelectItem>
-                    <SelectItem value="Venue">Venue Manager</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

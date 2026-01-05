@@ -54,10 +54,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
 
       const prompt = `You are a high-level music executive and manager for NBA Josh (Out The Mud Records LTD). 
-      Generate a professional and persuasive pitch to ${targetName} (${targetType}).
+      Generate a professional and persuasive pitch to ${targetName} (${targetType}). 
+      Specific target platforms: Spotify, Apple Music, Audiomack.
       Context about the release/artist: ${context}
       The tone should be street-smart yet highly professional, reflecting the "Out The Mud" brand.
-      Include a strong call to action.`;
+      Include a strong call to action focusing on playlist placement and platform-specific terminology (e.g., editorial placement).`;
 
       const response = await openai.chat.completions.create({
         model: "gpt-5",
