@@ -74,7 +74,7 @@ export default function MusicPage() {
               </Card>
             ))}
           </div>
-        </section> section>
+        </section>
       )}
 
       <section>

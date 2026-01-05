@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 
-export async function registerRoutes(app: Express): Promise<Server> {
+export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   // Real-time metrics simulation
   setInterval(async () => {
     const songs = await storage.getSongs();
@@ -39,6 +39,5 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(perks);
   });
 
-  const httpServer = createServer(app);
   return httpServer;
 }
