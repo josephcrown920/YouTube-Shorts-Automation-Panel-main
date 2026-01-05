@@ -236,30 +236,29 @@ class NewVideoHandler(FileSystemEventHandler):
         self.youtube_client = youtube_client
         self.processing = set()  # Track files being processed
     
-    def on_created(self, event):
-        if event.is_directory:
+    def process_file(self, filepath):
+        if filepath in self.processing:
             return
-        
-        filepath = event.src_path
+
         filename = os.path.basename(filepath).lower()
         if not filename.endswith((".mp4", ".mov", ".avi", ".mkv")):
             return
-        
-        if event.src_path in self.processing:
+
+        # Check if already in CSV
+        if any(df['filename'] == os.path.basename(filepath)):
             return
-        
-        self.processing.add(event.src_path)
-        
+
+        self.processing.add(filepath)
         try:
-            print(f"\nNew video detected: {event.src_path}")
+            print(f"\nProcessing file: {filepath}")
             
             # Wait for file to be fully written
             file_size = -1
-            while file_size != os.path.getsize(event.src_path):
-                file_size = os.path.getsize(event.src_path)
+            while file_size != os.path.getsize(filepath):
+                file_size = os.path.getsize(filepath)
                 time.sleep(2)
             
-            processed_path = process_video(event.src_path)
+            processed_path = process_video(filepath)
             if not processed_path:
                 return
             
@@ -269,7 +268,7 @@ class NewVideoHandler(FileSystemEventHandler):
             
             # Update CSV
             new_row = {
-                "filename": Path(event.src_path).name,
+                "filename": Path(filepath).name,
                 "youtube_id": youtube_id,
                 "title": title,
                 "views": 0,
@@ -282,13 +281,20 @@ class NewVideoHandler(FileSystemEventHandler):
             print(f"Successfully uploaded: {title}")
         
         except Exception as e:
-            print(f"Error processing {event.src_path}: {e}")
+            print(f"Error processing {filepath}: {e}")
         
         finally:
-            self.processing.discard(event.src_path)
+            self.processing.discard(filepath)
+
+    def on_created(self, event):
+        if event.is_directory:
+            return
+        self.process_file(event.src_path)
 
     def on_moved(self, event):
-        self.on_created(event)
+        if event.is_directory:
+            return
+        self.process_file(event.dest_path)
 
 
 # --- MAIN RUN ---
@@ -315,6 +321,13 @@ def run_automation():
     
     # Start file system watcher
     event_handler = NewVideoHandler(youtube_client)
+    
+    # Process existing files first
+    print("Checking for existing videos...")
+    for file in os.listdir(VIDEO_FOLDER):
+        full_path = str(VIDEO_FOLDER / file)
+        event_handler.process_file(full_path)
+
     observer = Observer()
     observer.schedule(event_handler, str(VIDEO_FOLDER), recursive=False)
     observer.start()
