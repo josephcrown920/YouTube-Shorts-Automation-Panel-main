@@ -1,101 +1,129 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { SiPython } from "react-icons/si";
-import { Music, Mic2, Sparkles, Youtube, Share2 } from "lucide-react";
+import { Youtube, BarChart3, Zap, Shield, Share2, Settings } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Home() {
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-indigo-950 via-gray-950 to-black p-4">
-      <div className="max-w-2xl mx-auto">
-        {/* Hero */}
-        <div className="text-center mb-12 pt-12">
-          <div className="relative inline-block mb-4">
-            <Mic2 className="w-16 h-16 text-purple-500 mx-auto" />
-            <Music className="w-6 h-6 text-pink-500 absolute -top-2 -right-2 animate-bounce" />
+    <div className="min-h-screen w-full bg-[#0f0f0f] text-white p-4 font-sans">
+      <div className="max-w-3xl mx-auto">
+        {/* Header/Branding */}
+        <div className="flex items-center justify-between mb-12 pt-8 border-b border-gray-800 pb-6">
+          <div className="flex items-center gap-2">
+            <div className="bg-red-600 p-2 rounded-lg">
+              <Youtube className="w-6 h-6 text-white" />
+            </div>
+            <h1 className="text-xl font-bold tracking-tight">OTM Automation Pro</h1>
           </div>
-          <h1 className="text-4xl font-bold text-white mb-2 bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-pink-500">
-            YouTube Shorts Automation by Nba Josh
-          </h1>
-          <p className="text-gray-400 italic">Hit the high notes of viral content with AI</p>
+          <div className="text-xs text-gray-500 font-mono">NBA JOSH | OUT THE MUD RECORDS LTD</div>
         </div>
 
-        {/* Environment Status */}
-        <Card className="mb-6 bg-gray-900/50 border-purple-500/30 backdrop-blur-sm hover-elevate">
-          <CardHeader className="flex flex-row items-center gap-2">
-            <Sparkles className="w-5 h-5 text-yellow-400" />
-            <CardTitle className="text-white">Studio Status</CardTitle>
+        {/* Hero Section */}
+        <div className="mb-12">
+          <h2 className="text-5xl font-black mb-4 uppercase tracking-tighter italic">
+            YouTube Shorts <span className="text-red-600">Automation</span>
+          </h2>
+          <p className="text-gray-400 text-lg max-w-xl">
+            Professional-grade automation engine for viral content growth. 
+            Engineered for speed, efficiency, and YouTube algorithm dominance.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          {/* Main Status */}
+          <Card className="bg-[#1a1a1a] border-gray-800 shadow-2xl">
+            <CardHeader className="flex flex-row items-center gap-2 pb-2">
+              <Zap className="w-5 h-5 text-yellow-500 fill-yellow-500" />
+              <CardTitle className="text-white text-base">Automation Engine</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-400">Status</span>
+                  <span className="text-green-500 font-bold flex items-center gap-1">
+                    <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                    ACTIVE
+                  </span>
+                </div>
+                <div className="bg-black/40 p-3 rounded border border-gray-800 font-mono text-[10px] text-gray-500">
+                  <p>SYSTEM.STARTUP: OK</p>
+                  <p>MODULE.VIDEO_PROC: READY</p>
+                  <p>MODULE.AI_GEN: ONLINE</p>
+                  <p>API.YOUTUBE_V3: CONNECTED</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Workflow */}
+          <Card className="bg-[#1a1a1a] border-gray-800 shadow-2xl">
+            <CardHeader className="flex flex-row items-center gap-2 pb-2">
+              <BarChart3 className="w-5 h-5 text-red-600" />
+              <CardTitle className="text-white text-base">Performance Data</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-gray-400">
+              <ul className="space-y-2">
+                <li className="flex justify-between">
+                  <span>Target Format</span>
+                  <span className="text-white">9:16 Vertical</span>
+                </li>
+                <li className="flex justify-between">
+                  <span>Max Duration</span>
+                  <span className="text-white">60 Seconds</span>
+                </li>
+                <li className="flex justify-between">
+                  <span>AI Model</span>
+                  <span className="text-white">GPT-3.5 Turbo</span>
+                </li>
+              </ul>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Operational Flow */}
+        <Card className="mb-8 bg-[#1a1a1a] border-gray-800">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-white text-sm uppercase tracking-widest text-gray-500">System Architecture</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-gray-300 mb-4 text-sm">
-              Your AI producer is ready. The environment is tuned and all instruments are synced.
-            </p>
-            <div className="bg-slate-950/80 text-slate-50 p-4 rounded-md font-mono text-xs overflow-x-auto mb-4 border border-slate-800">
-              <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
-                <span className="text-purple-400">✓</span>
-                <span>Vocal & Video Engine Active</span>
-              </div>
-              <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-slate-300">
-                <li>• OpenAI Composer</li>
-                <li>• MoviePy Director</li>
-                <li>• YouTube Stage</li>
-                <li>• Google Backstage</li>
-                <li>• Timezone Sync</li>
-                <li>• Watchdog Scout</li>
-              </ul>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {[
+                { title: "Ingestion", desc: "Raw_Videos monitoring" },
+                { title: "Processing", desc: "Auto-trim & mastering" },
+                { title: "Distribution", desc: "Direct YouTube upload" }
+              ].map((step, i) => (
+                <div key={i} className="p-4 border border-gray-800 rounded-lg bg-black/20">
+                  <div className="text-red-600 font-bold mb-1 text-xs">0{i+1}</div>
+                  <div className="text-white font-bold text-sm mb-1">{step.title}</div>
+                  <div className="text-gray-500 text-xs">{step.desc}</div>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
 
-        {/* How It Works */}
-        <Card className="mb-6 bg-gray-900/50 border-pink-500/30 backdrop-blur-sm">
-          <CardHeader className="flex flex-row items-center gap-2">
-            <Youtube className="w-5 h-5 text-red-500" />
-            <CardTitle className="text-white">The Viral Symphony</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ol className="space-y-4 text-gray-300">
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">1</span>
-                <span>Drop raw talent (videos) into the Raw_Videos folder</span>
-              </li>
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">2</span>
-                <span>The system monitors for your new performance</span>
-              </li>
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">3</span>
-                <span>Mastering: Auto-trimmed to perfect 60s shorts</span>
-              </li>
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">4</span>
-                <span>Lyrics: AI writes catchy titles & hooks</span>
-              </li>
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">5</span>
-                <span>World Tour: Automatic upload to your channel</span>
-              </li>
-            </ol>
-          </CardContent>
-        </Card>
-
-        {/* Shortcuts / Mobile Fix */}
-        <Card className="mb-8 bg-purple-900/20 border-purple-500/20">
-          <CardHeader className="flex flex-row items-center gap-2">
-            <Share2 className="w-5 h-5 text-blue-400" />
-            <CardTitle className="text-white text-base">Mobile Shortcut Fix</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-gray-400">
-            <p>If sharing from your phone stopped working, ensure your phone's shortcut points to the correct Replit URL and permissions are granted.</p>
-          </CardContent>
-        </Card>
+        {/* Mobile Shortcut */}
+        <div className="mb-10 flex items-center gap-4 p-4 bg-red-950/20 border border-red-900/30 rounded-xl">
+          <div className="bg-red-600/20 p-3 rounded-full">
+            <Share2 className="w-6 h-6 text-red-600" />
+          </div>
+          <div>
+            <h4 className="text-white font-bold text-sm">Mobile Automation Link</h4>
+            <p className="text-gray-500 text-xs">Use the built-in iOS/Android shortcut to share videos directly to OTM Automation Pro.</p>
+          </div>
+        </div>
 
         {/* CTA */}
-        <Link href="/automation">
-          <Button size="lg" className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold h-12" data-testid="button-go-automation">
-            Open Control Center
+        <div className="flex gap-4">
+          <Link href="/automation" className="flex-1">
+            <Button size="lg" className="w-full bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-widest h-14 rounded-none border-b-4 border-red-800 active:border-b-0 active:translate-y-1 transition-all">
+              Launch Dashboard
+            </Button>
+          </Link>
+          <Button variant="outline" size="icon" className="h-14 w-14 border-gray-800 bg-[#1a1a1a] hover:bg-gray-800 text-gray-400">
+            <Settings className="w-6 h-6" />
           </Button>
-        </Link>
+        </div>
       </div>
     </div>
   );

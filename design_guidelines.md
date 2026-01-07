@@ -1,119 +1,122 @@
 # YouTube Shorts Automation by Nba Josh - Design Guidelines
 
 ## Design Approach
-**Reference-Based**: Loom's clarity + Riverside.fm's premium creator aesthetic + Spotify's dark mode intensity + TikTok's energetic vibe
+**Reference-Based**: YouTube Studio's professionalism + Notion's clean layouts + Linear's typography precision + Stripe's dashboard elegance
 
-**Core Principle**: High-energy SaaS landing page that captures viral content creation excitement through bold typography, neon accents, and music-centric visuals.
+**Core Principle**: Professional automation platform emphasizing efficiency, analytics, and enterprise-grade content creation tools with OTM Records LTD corporate identity.
 
-**Color Treatment**: Deep black/navy backgrounds (#0a0a0f to #0f0f1a) with vibrant neon gradients (electric blue #00d9ff, purple #b829ff, hot pink #ff006e) for accents, CTAs, and glow effects.
+**Visual Treatment**: Deep charcoal backgrounds with YouTube red accents for CTAs, metrics, and emphasis elements. Clean, data-driven aesthetic with professional dashboard patterns.
 
 ---
 
 ## Layout Architecture
 
-**Single-Column Flow**: Centered max-w-7xl container with full-width alternating sections
-**Spacing System**: Tailwind units of 4, 6, 8, 12, 16, 20 (py-20 desktop sections, py-12 mobile)
-**Section Padding**: py-16 to py-24 for desktop, py-12 for mobile, px-6 container padding
+**Single-Column Flow**: max-w-7xl centered container with full-width sections
+**Spacing System**: Tailwind units of 4, 6, 8, 12, 16, 20 (py-20 desktop, py-12 mobile)
+**Grid Patterns**: 3-column feature grids, 2-column content splits, 4-column stat displays
 
 ---
 
 ## Typography Hierarchy
 
 **Fonts**: 
-- Display: Poppins or Montserrat (bold, expressive)
-- Body: Inter (clean readability)
+- Display: Inter (professional, clean)
+- Body: Inter (consistent system)
 
 **Scale**:
-- Hero Headline: 5xl-7xl (display, extrabold, gradient text effect)
-- Section Titles: 4xl-5xl (display, bold)
-- Feature Headlines: 2xl-3xl (display, semibold)
-- Body Text: lg (body font, regular)
-- Labels/Metadata: sm (body font, medium)
+- Hero Headline: 5xl-6xl (extrabold)
+- Section Titles: 4xl (bold)
+- Feature Headlines: 2xl (semibold)
+- Body Text: lg (regular)
+- Metrics/Stats: 3xl-4xl (bold, tabular numbers)
 
 ---
 
-## Content Sections
+## Content Sections (8 Sections)
 
-### 1. Hero Section (100vh)
-- **Large Background**: Blurred gradient mesh of neon colors (blue/purple/pink swirls)
-- Centered content with massive headline + subheadline
-- Dual CTA buttons: Primary (neon gradient bg) + Secondary (outlined neon border)
-- Floating stats bar below CTAs: "10K+ Shorts Created" | "5M+ Views Generated" | "500+ Creators"
-- Animated music waveform graphic beneath stats (SVG or CSS animation)
-- Button backgrounds: backdrop-blur-xl with bg-black/40
+### 1. Hero Section (80vh)
+Large background image showing YouTube Studio interface or professional content creator workspace with subtle dark overlay
+Centered content: Headline "Professional YouTube Automation" + subheadline + OTM Records LTD logo lockup
+Dual CTAs: Primary red button + Secondary outlined button (both with backdrop-blur-xl, bg-black/40)
+Trust bar below: "10K+ Channels Automated" | "500M+ Views Generated" | "OTM Records LTD Certified"
 
-### 2. Video Showcase Section
-- 3-column grid of video thumbnails (YouTube Shorts format - 9:16 ratio)
-- Each thumbnail: play button overlay, view count badge, creator name
-- Neon glow border effect on hover (blue/purple gradient)
-- "Automated by Nba Josh" watermark on each
-- Centered "See All Shorts" CTA below grid
+### 2. Live Stats Dashboard Preview
+Full-width dark dashboard mockup showing analytics interface
+4-column metric cards: Total Shorts Published, Total Views, Avg. Watch Time, Revenue Generated
+Each card: Large number (red accent) + trend indicator + mini sparkline chart
+Screenshot or designed preview of actual dashboard interface
 
-### 3. Features Grid (2-Column Desktop, 1-Column Mobile)
-- 6 feature cards with microphone/music note/waveform icons
-- Icons: neon gradient fills with subtle glow effect
-- Card structure: Icon (top) + Title + 2-line description
-- Features: "AI Voice Clone", "Auto Subtitles", "Viral Hooks", "Beat Sync", "One-Click Upload", "Analytics Dashboard"
-- Cards: dark elevated bg (lighter than main), rounded-2xl, p-8
+### 3. Core Automation Features (3-Column Grid)
+6 feature cards with dashboard/automation icons (Heroicons)
+Features: "Automated Publishing", "AI Thumbnail Generation", "Bulk Upload System", "Analytics Tracking", "Content Scheduling", "Multi-Channel Management"
+Cards: elevated dark bg, rounded-xl, p-6, red accent border on hover
+Icons positioned top-left of each card
 
-### 4. "How It Works" Timeline
-- 3-step vertical timeline (desktop) with connecting neon line
-- Each step: Large number (gradient) + headline + description + illustration
-- Steps: "1. Upload Audio" → "2. AI Generates Shorts" → "3. Auto-Post & Go Viral"
-- Illustrations: abstract music/voice visualizations
+### 4. Workflow Automation Timeline
+Horizontal 4-step process flow (desktop), vertical stack (mobile)
+Steps: "1. Bulk Import" → "2. AI Processing" → "3. Schedule Queue" → "4. Auto-Publish"
+Each step: Icon + title + description, connected by red progress line
+Include mini interface screenshots for each step
 
-### 5. Voice/Singing Showcase
-- Split layout: Left (60%) large singing performer image with neon outline glow, Right (40%) text content
-- Text: "Your Voice, Infinite Shorts" headline + 3 benefit points with checkmarks
-- Singing aesthetic: waveform overlays, music notes floating graphics
-- CTA: "Start Creating" button with pulsing neon effect
+### 5. YouTube Integration Showcase
+Split 60/40 layout: Left shows YouTube interface integration screenshot, Right lists integration benefits
+Benefits: YouTube API direct access, instant publishing, real-time sync, verified OTM Records partnership
+Red checkmarks for each benefit point
+Large "Connect YouTube Channel" CTA button
 
-### 6. Pricing Tiers (3-Column)
-- Cards: "Starter", "Pro" (featured - larger, neon border), "Enterprise"
-- Each: Title, price (large gradient text), feature list (8-10 items), CTA button
-- Pro tier: Elevated with glow box-shadow effect
-- Monthly/Yearly toggle above cards
+### 6. Analytics & Performance Section
+2-column layout: Left shows large analytics graph visualization, Right shows 3 stacked metric cards
+Graph: Multi-line chart showing growth metrics over time
+Metric cards: "Average Views per Short", "Publishing Success Rate", "Content ROI"
+All metrics display impressive numbers with red accent highlights
 
-### 7. Creator Testimonials
-- 3-column grid of testimonial cards
-- Each: Creator headshot (circular, neon ring), quote, name + stats ("100K subs gained")
-- Rotating carousel on mobile
+### 7. Pricing Tiers (3-Column)
+Professional pricing table: "Starter", "Business" (featured with red border), "Enterprise"
+Each tier: Title, monthly price, 8-10 feature items, CTA button
+Business tier elevated with subtle shadow, larger card size
+Features focus on automation limits, channels, support levels
+OTM Records Enterprise badge on highest tier
 
 ### 8. Final CTA Section
-- Full-width neon gradient background (subtle, muted opacity)
-- Centered: Bold headline "Ready to Go Viral?" + large CTA button
-- Input field + button combo: "Enter email" → "Get Started Free"
-- Trust badges: "No Credit Card" | "Cancel Anytime" | "24/7 Support"
+Dark gradient background with subtle red accent overlay
+Centered: Bold headline "Scale Your YouTube Production" + subheadline
+Email capture: Input field + "Start Automating" button combo
+Trust elements: "Enterprise Security" | "99.9% Uptime SLA" | "OTM Records Partner"
+Footer: OTM Records LTD copyright, social links, legal nav
 
 ---
 
 ## Component Specifications
 
-**Cards**: rounded-2xl, p-6 to p-8, dark elevated bg, 1px neon border (subtle, low opacity)
-**Buttons**: px-8 py-4, rounded-full, font-semibold, neon gradient or outlined variants
-**Icons**: Use Heroicons via CDN, apply neon gradient fills via CSS
-**Glows**: box-shadow with neon color blur (15-25px) for emphasis elements
+**Cards**: rounded-xl, p-6 to p-8, elevated dark backgrounds, subtle 1px borders
+**Buttons**: px-8 py-4, rounded-lg, font-semibold, red primary or outlined secondary variants
+**Icons**: Heroicons via CDN, use dashboard/analytics themed icons (chart, upload, calendar, settings)
+**Metrics**: Tabular numbers, bold weight, red accent colors for emphasis
 
 ---
 
 ## Images Required
 
-1. **Hero Background**: Abstract neon gradient mesh (blue/purple/pink swirls, blurred)
-2. **Video Thumbnails**: 9-12 YouTube Shorts screenshots (9:16 ratio, music/singing content)
-3. **Voice Showcase**: Large performer singing image (professional, energetic pose, concert lighting)
-4. **Creator Headshots**: 6-9 testimonial photos (diverse creators, professional quality)
-5. **Music Graphics**: Waveform visualizations, music notes, microphone icons (decorative overlays)
+**Hero Background**: Professional YouTube Studio interface screenshot or modern content creator workspace (large, high-quality)
+**Dashboard Preview**: Custom-designed analytics dashboard showing graphs, metrics, tables (full-width section)
+**Workflow Screenshots**: 4 interface screenshots showing each automation step (medium size, UI clarity)
+**YouTube Integration**: YouTube Studio integration interface mockup (large, prominent)
+**Analytics Graph**: Multi-line growth chart visualization (data-focused, professional)
+**OTM Records Logo**: Corporate logo lockup for hero and footer branding
+
+---
+
+## Branding Elements
+
+**OTM Records LTD Integration**: Logo in hero section, "Powered by OTM Records" badges, corporate footer with "© 2024 OTM Records LTD"
+**Professional Tone**: Corporate language, enterprise features, SLA guarantees, partnership certifications
+**Red Accent Strategy**: CTAs, metric highlights, progress indicators, hover states (15% of elements)
 
 ---
 
 ## Responsive Strategy
 
-- **Mobile** (<768px): Single column, stacked sections, py-12 spacing, larger touch targets (buttons 48px min)
-- **Tablet** (768-1024px): 2-column grids, py-16 spacing
-- **Desktop** (>1024px): Full multi-column layouts, py-20 to py-24 spacing, max-w-7xl centered
+**Mobile** (<768px): Single column, py-12 spacing, stacked stats, vertical timeline
+**Desktop** (>1024px): Multi-column grids, py-20 spacing, horizontal workflows, side-by-side layouts
 
-**Navigation**: Sticky top bar (transparent → dark bg on scroll), logo left, nav links center, CTA button right (neon gradient)
-
----
-
-**Visual Density**: 8 comprehensive sections with 6-15 elements each. Neon accents used strategically (15-20% of elements) to create energy without overwhelming. Music/voice theme consistent through icons, graphics, and imagery choices.
+**Navigation**: Sticky header with dark background, OTM Records logo left, nav links center, "Dashboard Login" + "Start Free Trial" buttons right
