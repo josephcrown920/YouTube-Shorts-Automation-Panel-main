@@ -1,99 +1,99 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SiPython } from "react-icons/si";
+import { Music, Mic2, Sparkles, Youtube, Share2 } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Home() {
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 via-gray-950 to-black p-4">
+    <div className="min-h-screen w-full bg-gradient-to-br from-indigo-950 via-gray-950 to-black p-4">
       <div className="max-w-2xl mx-auto">
         {/* Hero */}
         <div className="text-center mb-12 pt-12">
-          <SiPython className="w-16 h-16 text-blue-500 mx-auto mb-4" />
-          <h1 className="text-4xl font-bold text-white mb-2">YouTube Shorts Automation by Nba Josh</h1>
-          <p className="text-gray-400">Your AI-powered game-changer for viral content</p>
+          <div className="relative inline-block mb-4">
+            <Mic2 className="w-16 h-16 text-purple-500 mx-auto" />
+            <Music className="w-6 h-6 text-pink-500 absolute -top-2 -right-2 animate-bounce" />
+          </div>
+          <h1 className="text-4xl font-bold text-white mb-2 bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-pink-500">
+            YouTube Shorts Automation by Nba Josh
+          </h1>
+          <p className="text-gray-400 italic">Hit the high notes of viral content with AI</p>
         </div>
 
         {/* Environment Status */}
-        <Card className="mb-6 bg-gray-800 border-gray-700">
-          <CardHeader>
-            <CardTitle className="text-white">Environment Status</CardTitle>
+        <Card className="mb-6 bg-gray-900/50 border-purple-500/30 backdrop-blur-sm hover-elevate">
+          <CardHeader className="flex flex-row items-center gap-2">
+            <Sparkles className="w-5 h-5 text-yellow-400" />
+            <CardTitle className="text-white">Studio Status</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-gray-300 mb-4">
-              Python environment and all required packages have been installed successfully.
+            <p className="text-gray-300 mb-4 text-sm">
+              Your AI producer is ready. The environment is tuned and all instruments are synced.
             </p>
-            <div className="bg-slate-950 text-slate-50 p-4 rounded-md font-mono text-sm overflow-x-auto mb-4">
+            <div className="bg-slate-950/80 text-slate-50 p-4 rounded-md font-mono text-xs overflow-x-auto mb-4 border border-slate-800">
               <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
-                <span className="text-green-400">✓</span>
-                <span>Installed Packages</span>
+                <span className="text-purple-400">✓</span>
+                <span>Vocal & Video Engine Active</span>
               </div>
-              <ul className="space-y-1 text-slate-300 text-xs">
-                <li>• openai - AI title/description generation</li>
-                <li>• moviepy - Video processing & editing</li>
-                <li>• pandas - Data management</li>
-                <li>• google-api-python-client - YouTube API</li>
-                <li>• google-auth-oauthlib - Google OAuth</li>
-                <li>• pytz - Timezone handling</li>
-                <li>• watchdog - File system monitoring</li>
-                <li>• ffmpeg - Video encoding</li>
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-slate-300">
+                <li>• OpenAI Composer</li>
+                <li>• MoviePy Director</li>
+                <li>• YouTube Stage</li>
+                <li>• Google Backstage</li>
+                <li>• Timezone Sync</li>
+                <li>• Watchdog Scout</li>
               </ul>
             </div>
           </CardContent>
         </Card>
 
         {/* How It Works */}
-        <Card className="mb-6 bg-gray-800 border-gray-700">
-          <CardHeader>
-            <CardTitle className="text-white">How It Works</CardTitle>
+        <Card className="mb-6 bg-gray-900/50 border-pink-500/30 backdrop-blur-sm">
+          <CardHeader className="flex flex-row items-center gap-2">
+            <Youtube className="w-5 h-5 text-red-500" />
+            <CardTitle className="text-white">The Viral Symphony</CardTitle>
           </CardHeader>
           <CardContent>
-            <ol className="space-y-3 text-gray-300">
+            <ol className="space-y-4 text-gray-300">
               <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-sm font-semibold">1</span>
-                <span>Drop videos into the Raw_Videos folder</span>
+                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">1</span>
+                <span>Drop raw talent (videos) into the Raw_Videos folder</span>
               </li>
               <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-sm font-semibold">2</span>
-                <span>Automation engine watches for new files</span>
+                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">2</span>
+                <span>The system monitors for your new performance</span>
               </li>
               <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-sm font-semibold">3</span>
-                <span>Videos are processed and trimmed to 60 seconds</span>
+                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">3</span>
+                <span>Mastering: Auto-trimmed to perfect 60s shorts</span>
               </li>
               <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-sm font-semibold">4</span>
-                <span>AI generates catchy titles and descriptions</span>
+                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">4</span>
+                <span>Lyrics: AI writes catchy titles & hooks</span>
               </li>
               <li className="flex gap-3">
-                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-sm font-semibold">5</span>
-                <span>Videos are automatically uploaded to YouTube</span>
+                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-purple-600 text-white text-xs font-bold">5</span>
+                <span>World Tour: Automatic upload to your channel</span>
               </li>
             </ol>
           </CardContent>
         </Card>
 
-        {/* Setup Required */}
-        <Card className="mb-6 bg-gray-800 border-gray-700">
-          <CardHeader>
-            <CardTitle className="text-white">Before You Start</CardTitle>
+        {/* Shortcuts / Mobile Fix */}
+        <Card className="mb-8 bg-purple-900/20 border-purple-500/20">
+          <CardHeader className="flex flex-row items-center gap-2">
+            <Share2 className="w-5 h-5 text-blue-400" />
+            <CardTitle className="text-white text-base">Mobile Shortcut Fix</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3 text-sm text-gray-300">
-            <div>
-              <p className="font-semibold text-white mb-1">Set Environment Variables:</p>
-              <div className="bg-slate-950 p-2 rounded text-xs font-mono text-slate-300 space-y-1 mb-2">
-                <div>GOOGLE_CREDENTIALS_JSON = (your Google OAuth JSON)</div>
-                <div>OPENAI_API_KEY = (your OpenAI API key)</div>
-              </div>
-              <p className="text-gray-400">Go to the Secrets tab in your Replit project to add these.</p>
-            </div>
+          <CardContent className="text-sm text-gray-400">
+            <p>If sharing from your phone stopped working, ensure your phone's shortcut points to the correct Replit URL and permissions are granted.</p>
           </CardContent>
         </Card>
 
         {/* CTA */}
         <Link href="/automation">
-          <Button size="lg" className="w-full bg-blue-600 hover:bg-blue-700 text-white" data-testid="button-go-automation">
-            Go to Automation Control Panel
+          <Button size="lg" className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold h-12" data-testid="button-go-automation">
+            Open Control Center
           </Button>
         </Link>
       </div>
