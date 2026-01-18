@@ -1,21 +1,26 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
 
+// Extend Express Request to include multer's file
+interface MulterRequest extends Request {
+  file?: Express.Multer.File;
+}
+
 // Configure multer for file uploads
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (req, file, cb) => {
+    destination: (_req: Request, _file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
       const uploadDir = path.resolve(process.cwd(), "Raw_Videos");
       if (!fs.existsSync(uploadDir)) {
         fs.mkdirSync(uploadDir, { recursive: true });
       }
       cb(null, uploadDir);
     },
-    filename: (req, file, cb) => {
+    filename: (_req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
       cb(null, `${Date.now()}-${file.originalname}`);
     }
   })
@@ -23,7 +28,7 @@ const upload = multer({
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   // Mobile Upload Endpoint
-  app.post("/api/upload", upload.single("video"), (req, res) => {
+  app.post("/api/upload", upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
       return res.status(400).json({ message: "No video file provided" });
     }
