@@ -4,6 +4,12 @@ import { storage } from "./storage";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
+import { spawn, ChildProcess } from "child_process";
+
+// Track automation process
+let automationProcess: ChildProcess | null = null;
+let automationStatus: "stopped" | "running" | "error" = "stopped";
+let automationLogs: string[] = [];
 
 // Extend Express Request to include multer's file
 interface MulterRequest extends Request {
@@ -42,6 +48,153 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/shorts", async (_req, res) => {
     const shorts = await storage.getShorts();
     res.json(shorts);
+  });
+
+  // Get video queue (pending files in Raw_Videos)
+  app.get("/api/queue", (_req, res) => {
+    const rawVideosDir = path.resolve(process.cwd(), "Raw_Videos");
+    try {
+      const files = fs.readdirSync(rawVideosDir)
+        .filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f))
+        .map(filename => {
+          const filePath = path.join(rawVideosDir, filename);
+          const stats = fs.statSync(filePath);
+          return {
+            filename,
+            size: stats.size,
+            createdAt: stats.birthtime,
+            status: stats.size === 0 ? "invalid" : "pending"
+          };
+        })
+        .filter(f => f.size > 0); // Exclude empty files
+      res.json(files);
+    } catch (error) {
+      res.json([]);
+    }
+  });
+
+  // Get automation status
+  app.get("/api/automation/status", (_req, res) => {
+    res.json({
+      status: automationStatus,
+      logs: automationLogs.slice(-50), // Last 50 log lines
+      pid: automationProcess?.pid || null
+    });
+  });
+
+  // Start automation
+  app.post("/api/automation/start", (_req, res) => {
+    if (automationProcess && automationStatus === "running") {
+      return res.status(400).json({ message: "Automation is already running" });
+    }
+
+    try {
+      automationLogs = ["Starting automation engine..."];
+      automationProcess = spawn("python3", ["automation/youtube_automation.py"], {
+        cwd: process.cwd(),
+        env: process.env
+      });
+
+      automationStatus = "running";
+
+      automationProcess.stdout?.on("data", (data) => {
+        const lines = data.toString().split("\n").filter((l: string) => l.trim());
+        automationLogs.push(...lines);
+        if (automationLogs.length > 200) automationLogs = automationLogs.slice(-100);
+      });
+
+      automationProcess.stderr?.on("data", (data) => {
+        const lines = data.toString().split("\n").filter((l: string) => l.trim());
+        automationLogs.push(...lines.map((l: string) => `[ERROR] ${l}`));
+      });
+
+      automationProcess.on("close", (code) => {
+        automationStatus = code === 0 ? "stopped" : "error";
+        automationLogs.push(`Process exited with code ${code}`);
+        automationProcess = null;
+      });
+
+      res.json({ message: "Automation started", pid: automationProcess.pid });
+    } catch (error) {
+      automationStatus = "error";
+      res.status(500).json({ message: "Failed to start automation" });
+    }
+  });
+
+  // Stop automation
+  app.post("/api/automation/stop", (_req, res) => {
+    if (!automationProcess) {
+      return res.status(400).json({ message: "No automation process running" });
+    }
+
+    try {
+      automationProcess.kill("SIGTERM");
+      automationStatus = "stopped";
+      automationLogs.push("Automation stopped by user");
+      res.json({ message: "Automation stopped" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to stop automation" });
+    }
+  });
+
+  // Sync CSV to database
+  app.post("/api/sync", async (_req, res) => {
+    const csvPath = path.resolve(process.cwd(), "AI_Processed/Metadata_CSV/shorts_data.csv");
+    try {
+      if (!fs.existsSync(csvPath)) {
+        return res.json({ message: "No CSV file found", synced: 0 });
+      }
+
+      const content = fs.readFileSync(csvPath, "utf-8");
+      const lines = content.split("\n").slice(1).filter(l => l.trim()); // Skip header
+      let synced = 0;
+
+      for (const line of lines) {
+        const [filename, youtubeId, title, views] = line.split(",");
+        if (filename && youtubeId) {
+          await storage.createShort({
+            filename: filename.trim(),
+            youtubeId: youtubeId.trim(),
+            title: title?.trim() || "Untitled",
+            views: parseInt(views) || 0,
+            status: "uploaded"
+          });
+          synced++;
+        }
+      }
+
+      res.json({ message: `Synced ${synced} shorts from CSV`, synced });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to sync CSV" });
+    }
+  });
+
+  // Dashboard stats
+  app.get("/api/stats", async (_req, res) => {
+    const shorts = await storage.getShorts();
+    const rawVideosDir = path.resolve(process.cwd(), "Raw_Videos");
+    
+    let pendingCount = 0;
+    try {
+      const files = fs.readdirSync(rawVideosDir)
+        .filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f));
+      for (const file of files) {
+        const stats = fs.statSync(path.join(rawVideosDir, file));
+        if (stats.size > 0) pendingCount++;
+      }
+    } catch (e) {}
+
+    const uploaded = shorts.filter(s => s.status === "uploaded").length;
+    const failed = shorts.filter(s => s.status === "failed").length;
+    const totalViews = shorts.reduce((sum, s) => sum + (s.views || 0), 0);
+
+    res.json({
+      pending: pendingCount,
+      uploaded,
+      failed,
+      totalViews,
+      automationStatus
+    });
   });
 
   return httpServer;
