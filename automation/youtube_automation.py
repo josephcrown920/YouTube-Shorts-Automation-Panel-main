@@ -37,7 +37,9 @@ SCOPES = [
 ]
 
 # Get API keys from environment variables
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+# Use Replit AI Integration for OpenAI (no API key required - billed to Replit credits)
+OPENAI_API_KEY = os.getenv("AI_INTEGRATIONS_OPENAI_API_KEY", os.getenv("OPENAI_API_KEY", ""))
+OPENAI_BASE_URL = os.getenv("AI_INTEGRATIONS_OPENAI_BASE_URL", None)
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
@@ -115,9 +117,13 @@ def generate_title_hook(filename):
         return f"Check out this short!", f"Video: {filename} #shorts #viral"
     
     try:
-        client = OpenAI(api_key=OPENAI_API_KEY)
+        # Initialize OpenAI client (supports Replit AI Integration with custom base_url)
+        client_kwargs = {"api_key": OPENAI_API_KEY}
+        if OPENAI_BASE_URL:
+            client_kwargs["base_url"] = OPENAI_BASE_URL
+        client = OpenAI(**client_kwargs)
         response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {
                     "role": "system",
