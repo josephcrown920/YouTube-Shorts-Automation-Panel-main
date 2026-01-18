@@ -269,6 +269,7 @@ class NewVideoHandler(FileSystemEventHandler):
         self.processing = set()  # Track files being processed
     
     def process_file(self, filepath):
+        global df
         if filepath in self.processing:
             return
 
@@ -305,7 +306,6 @@ class NewVideoHandler(FileSystemEventHandler):
                 return
             
             # Update CSV
-            global df
             new_row = {
                 "filename": Path(filepath).name,
                 "youtube_id": youtube_id,
