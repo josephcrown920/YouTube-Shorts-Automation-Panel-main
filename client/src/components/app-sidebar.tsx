@@ -1,47 +1,71 @@
-import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { Music, Ticket, ShoppingBag, Camera, Star, Home, Send } from "lucide-react";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarHeader,
+} from "@/components/ui/sidebar";
+import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, Shield } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
-const items = [
-  { title: "Home", url: "/", icon: Home },
-  { title: "Music", url: "/music", icon: Music },
-  { title: "NFT Drops", url: "/nfts", icon: Ticket },
-  { title: "Live Matches", url: "/matches", icon: Star },
-  { title: "Merch", url: "/merch", icon: ShoppingBag },
-  { title: "BTS", url: "/bts", icon: Camera },
-  { title: "Perks", url: "/perks", icon: Star },
-  { title: "AI Pitcher", url: "/pitch", icon: Send },
+const menuItems = [
+  { title: "Dashboard", icon: LayoutDashboard, url: "/" },
+  { title: "Automation", icon: Zap, url: "/automation" },
+  { title: "YouTube Connect", icon: Youtube, url: "#" },
+  { title: "Analytics", icon: BarChart3, url: "#" },
+];
+
+const secondaryItems = [
+  { title: "Settings", icon: Settings, url: "#" },
+  { title: "Security", icon: Shield, url: "#" },
 ];
 
 export function AppSidebar() {
   const [location] = useLocation();
 
   return (
-    <Sidebar className="border-r border-white/10 bg-black/95">
-      <SidebarContent>
-        <div className="flex flex-col items-center py-8">
-          <div className="h-20 w-20 rounded-full bg-primary/20 p-1 ring-2 ring-primary">
-            <div className="h-full w-full rounded-full bg-primary flex items-center justify-center text-white font-black text-2xl tracking-tighter">
-              OTM
-            </div>
+    <Sidebar className="border-r border-gray-800 bg-[#0a0a0a]">
+      <SidebarHeader className="p-4 border-b border-gray-800">
+        <div className="flex items-center gap-2">
+          <div className="bg-red-600 p-1.5 rounded">
+            <Youtube className="w-5 h-5 text-white" />
           </div>
-          <h2 className="mt-4 text-lg font-bold text-white tracking-tight uppercase">NBA Josh</h2>
-          <p className="text-[10px] text-primary font-bold uppercase tracking-[0.2em]">Out The Mud Records LTD</p>
+          <span className="font-bold text-white tracking-tight">OTM PRO</span>
         </div>
+      </SidebarHeader>
+      <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="text-white/40">Navigation</SidebarGroupLabel>
+          <SidebarGroupLabel className="text-gray-500 px-4 mb-2 text-[10px] uppercase tracking-widest font-bold">Main Menu</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {items.map((item) => (
+              {menuItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton 
-                    asChild 
-                    isActive={location === item.url}
-                    className="hover:bg-white/5 text-white/70 hover:text-white transition-colors"
-                  >
-                    <Link href={item.url} className="flex items-center gap-3">
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
+                  <SidebarMenuButton asChild isActive={location === item.url}>
+                    <Link href={item.url} className="flex items-center gap-3 px-4 py-2 text-gray-400 hover:text-white transition-colors">
+                      <item.icon className="w-5 h-5" />
+                      <span className="font-medium">{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup className="mt-auto">
+          <SidebarGroupLabel className="text-gray-500 px-4 mb-2 text-[10px] uppercase tracking-widest font-bold">System</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {secondaryItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild>
+                    <Link href={item.url} className="flex items-center gap-3 px-4 py-2 text-gray-400 hover:text-white transition-colors">
+                      <item.icon className="w-5 h-5" />
+                      <span className="font-medium">{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
