@@ -305,6 +305,7 @@ class NewVideoHandler(FileSystemEventHandler):
                 return
             
             # Update CSV
+            global df
             new_row = {
                 "filename": Path(filepath).name,
                 "youtube_id": youtube_id,
@@ -314,7 +315,6 @@ class NewVideoHandler(FileSystemEventHandler):
                 "comments": 0,
                 "upload_time": datetime.now()
             }
-            global df
             df.loc[len(df)] = new_row
             df.to_csv(CSV_FILE, index=False)
             
