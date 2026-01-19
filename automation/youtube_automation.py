@@ -82,26 +82,26 @@ def youtube_authenticate():
             flow = google_auth_oauthlib.flow.InstalledAppFlow.from_client_config(
                 json.loads(secret_data), SCOPES)
             
-            # Use run_local_server for modern OAuth flow, Replit-friendly
-            try:
-                # Try run_local_server first
-                creds = flow.run_local_server(port=5001, open_browser=False)
-            except Exception:
-                # Fallback to manual entry
-                flow.redirect_uri = 'urn:ietf:wg:oauth:2.0:oob'
-                auth_url, _ = flow.authorization_url(prompt='consent', access_type='offline')
-                
-                print("\n" + "="*60)
-                print("MANUAL AUTHENTICATION REQUIRED")
-                print("="*60)
-                print(f"1. Open this URL in your browser:\n\n{auth_url}\n")
-                print("2. Sign in and authorize the application.")
-                print("3. Copy the 'Authorization Code' and paste it here.")
-                print("="*60 + "\n")
-                
-                code = input("Enter Authorization Code: ").strip()
-                flow.fetch_token(code=code)
-                creds = flow.credentials
+            # Use console-based OAuth for Replit (no local server)
+            flow.redirect_uri = 'urn:ietf:wg:oauth:2.0:oob'
+            auth_url, _ = flow.authorization_url(prompt='consent', access_type='offline')
+            
+            print("\n" + "="*60, flush=True)
+            print("YOUTUBE AUTHENTICATION REQUIRED", flush=True)
+            print("="*60, flush=True)
+            print(f"\n1. Open this URL in your browser:\n", flush=True)
+            print(f"{auth_url}\n", flush=True)
+            print("2. Sign in with your YouTube account", flush=True)
+            print("3. Click 'Allow' to authorize video uploads", flush=True)
+            print("4. Copy the authorization code shown", flush=True)
+            print("5. Paste the code here and press Enter", flush=True)
+            print("="*60 + "\n", flush=True)
+            
+            code = input("Enter Authorization Code: ").strip()
+            if not code:
+                raise ValueError("No authorization code provided")
+            flow.fetch_token(code=code)
+            creds = flow.credentials
         
         # Save the token for the next run
         with open(TOKEN_FILE, 'w') as token:
