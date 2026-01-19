@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""
+Scheduled Video Posting Engine
+Automatically posts videos from the Video Vault at scheduled times
+with 30-day cooldown to prevent reposts
+"""
+
+import os
+import sys
+import json
+import time
+import psycopg2
+from datetime import datetime, timedelta
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).parent
+PROJECT_DIR = SCRIPT_DIR.parent
+VIDEO_VAULT = PROJECT_DIR / "Video_Vault"
+RAW_VIDEOS = PROJECT_DIR / "Raw_Videos"
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+def get_db_connection():
+    """Get database connection"""
+    return psycopg2.connect(DATABASE_URL)
+
+def scan_vault_videos():
+    """Scan Video Vault folder and add new videos to database"""
+    if not VIDEO_VAULT.exists():
+        VIDEO_VAULT.mkdir(parents=True)
+        return []
+    
+    videos = []
+    for f in VIDEO_VAULT.iterdir():
+        if f.suffix.lower() in ['.mp4', '.mov', '.avi', '.mkv']:
+            if f.stat().st_size > 0:
+                videos.append(f.name)
+    
+    conn = get_db_connection()
+    cur = conn.cursor()
+    
+    for filename in videos:
+        cur.execute(
+            """INSERT INTO video_vault (filename, status) 
+               VALUES (%s, 'ready') 
+               ON CONFLICT (filename) DO NOTHING""",
+            (filename,)
+        )
+    
+    conn.commit()
+    cur.close()
+    conn.close()
+    
+    print(f"Scanned vault: {len(videos)} videos found")
+    return videos
+
+def get_scheduler_settings():
+    """Get scheduler settings from database"""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    
+    cur.execute("SELECT posts_per_day, post_time_hour, cooldown_days, is_enabled FROM scheduler_settings LIMIT 1")
+    row = cur.fetchone()
+    
+    cur.close()
+    conn.close()
+    
+    if row:
+        return {
+            "posts_per_day": row[0] or 3,
+            "post_time_hour": row[1] or 12,
+            "cooldown_days": row[2] or 30,
+            "is_enabled": row[3] or False
+        }
+    return {"posts_per_day": 3, "post_time_hour": 12, "cooldown_days": 30, "is_enabled": False}
+
+def get_videos_to_post(limit, cooldown_days):
+    """Get videos that are ready to post (respecting cooldown)"""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    
+    cooldown_date = datetime.now() - timedelta(days=cooldown_days)
+    
+    cur.execute("""
+        SELECT id, filename FROM video_vault 
+        WHERE status = 'ready' 
+        AND (last_posted_at IS NULL OR last_posted_at < %s)
+        ORDER BY 
+            last_posted_at NULLS FIRST,
+            post_count ASC,
+            added_at ASC
+        LIMIT %s
+    """, (cooldown_date, limit))
+    
+    videos = cur.fetchall()
+    cur.close()
+    conn.close()
+    
+    return videos
+
+def copy_to_raw_videos(filename):
+    """Copy video from vault to Raw_Videos for processing"""
+    import shutil
+    source = VIDEO_VAULT / filename
+    dest = RAW_VIDEOS / filename
+    
+    if source.exists():
+        shutil.copy2(source, dest)
+        print(f"Copied {filename} to processing queue")
+        return True
+    return False
+
+def mark_video_posted(video_id):
+    """Mark video as posted in database"""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    
+    cur.execute("""
+        UPDATE video_vault 
+        SET last_posted_at = NOW(), 
+            post_count = post_count + 1,
+            status = 'cooldown'
+        WHERE id = %s
+    """, (video_id,))
+    
+    conn.commit()
+    cur.close()
+    conn.close()
+
+def reset_cooldowns():
+    """Reset videos that have passed their cooldown period"""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    
+    settings = get_scheduler_settings()
+    cooldown_date = datetime.now() - timedelta(days=settings["cooldown_days"])
+    
+    cur.execute("""
+        UPDATE video_vault 
+        SET status = 'ready'
+        WHERE status = 'cooldown' 
+        AND last_posted_at < %s
+    """, (cooldown_date,))
+    
+    updated = cur.rowcount
+    conn.commit()
+    cur.close()
+    conn.close()
+    
+    if updated > 0:
+        print(f"Reset {updated} videos from cooldown")
+    return updated
+
+def run_scheduled_posts():
+    """Run the scheduled posting process"""
+    print("=" * 60)
+    print("OTM Records - Scheduled Video Poster")
+    print("=" * 60)
+    
+    scan_vault_videos()
+    reset_cooldowns()
+    
+    settings = get_scheduler_settings()
+    
+    if not settings["is_enabled"]:
+        print("Scheduler is disabled. Enable it in settings.")
+        return
+    
+    print(f"Settings: {settings['posts_per_day']} posts/day, {settings['cooldown_days']} day cooldown")
+    
+    videos = get_videos_to_post(settings["posts_per_day"], settings["cooldown_days"])
+    
+    if not videos:
+        print("No videos ready to post (all on cooldown or vault empty)")
+        return
+    
+    print(f"Found {len(videos)} videos ready to post")
+    
+    for video_id, filename in videos:
+        print(f"Queuing: {filename}")
+        if copy_to_raw_videos(filename):
+            mark_video_posted(video_id)
+    
+    print("Videos queued for processing. Start the automation engine to upload them.")
+
+def get_vault_status():
+    """Get status of all videos in vault"""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    
+    cur.execute("""
+        SELECT filename, status, last_posted_at, post_count 
+        FROM video_vault 
+        ORDER BY added_at DESC
+    """)
+    
+    videos = cur.fetchall()
+    cur.close()
+    conn.close()
+    
+    print(f"\n{'Filename':<40} {'Status':<12} {'Last Posted':<20} {'Posts'}")
+    print("-" * 80)
+    for v in videos:
+        last_posted = v[2].strftime("%Y-%m-%d %H:%M") if v[2] else "Never"
+        print(f"{v[0][:40]:<40} {v[1]:<12} {last_posted:<20} {v[3]}")
+    
+    return videos
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        if sys.argv[1] == "status":
+            get_vault_status()
+        elif sys.argv[1] == "scan":
+            scan_vault_videos()
+        elif sys.argv[1] == "post":
+            run_scheduled_posts()
+    else:
+        run_scheduled_posts()

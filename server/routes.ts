@@ -197,5 +197,99 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
   });
 
+  // Video Vault endpoints
+  app.get("/api/vault", (_req, res) => {
+    const vaultDir = path.resolve(process.cwd(), "Video_Vault");
+    try {
+      if (!fs.existsSync(vaultDir)) {
+        fs.mkdirSync(vaultDir, { recursive: true });
+      }
+      const files = fs.readdirSync(vaultDir)
+        .filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f))
+        .map(filename => {
+          const filePath = path.join(vaultDir, filename);
+          const stats = fs.statSync(filePath);
+          return {
+            filename,
+            size: stats.size,
+            addedAt: stats.birthtime
+          };
+        })
+        .filter(f => f.size > 0);
+      res.json(files);
+    } catch (error) {
+      res.json([]);
+    }
+  });
+
+  // Upload to vault
+  const vaultUpload = multer({
+    storage: multer.diskStorage({
+      destination: (_req: Request, _file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
+        const vaultDir = path.resolve(process.cwd(), "Video_Vault");
+        if (!fs.existsSync(vaultDir)) {
+          fs.mkdirSync(vaultDir, { recursive: true });
+        }
+        cb(null, vaultDir);
+      },
+      filename: (_req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+        cb(null, `${Date.now()}-${file.originalname}`);
+      }
+    })
+  });
+
+  app.post("/api/vault/upload", vaultUpload.single("video"), (req: MulterRequest, res: Response) => {
+    if (!req.file) {
+      return res.status(400).json({ message: "No video file provided" });
+    }
+    console.log(`[Vault] Added video to vault: ${req.file.filename}`);
+    res.json({ 
+      message: "Video added to vault", 
+      filename: req.file.filename 
+    });
+  });
+
+  // Scheduler settings
+  app.get("/api/scheduler/settings", async (_req, res) => {
+    const settings = await storage.getSchedulerSettings();
+    res.json(settings || {
+      postsPerDay: 3,
+      postTimeHour: 12,
+      cooldownDays: 30,
+      isEnabled: false
+    });
+  });
+
+  app.post("/api/scheduler/settings", async (req, res) => {
+    const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
+    await storage.updateSchedulerSettings({
+      postsPerDay: postsPerDay || 3,
+      postTimeHour: postTimeHour || 12,
+      cooldownDays: cooldownDays || 30,
+      isEnabled: isEnabled || false
+    });
+    res.json({ message: "Settings updated" });
+  });
+
+  // Run scheduler manually
+  app.post("/api/scheduler/run", (_req, res) => {
+    const schedulerProcess = spawn("python3", ["-u", "automation/scheduler.py", "post"], {
+      cwd: process.cwd(),
+      env: { ...process.env, PYTHONUNBUFFERED: "1" }
+    });
+    
+    let output = "";
+    schedulerProcess.stdout?.on("data", (data) => {
+      output += data.toString();
+    });
+    schedulerProcess.stderr?.on("data", (data) => {
+      output += data.toString();
+    });
+    
+    schedulerProcess.on("close", (code) => {
+      res.json({ message: "Scheduler run complete", output, exitCode: code });
+    });
+  });
+
   return httpServer;
 }
