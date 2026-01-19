@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
-import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen } from "lucide-react";
+import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen, Sparkles, RefreshCw } from "lucide-react";
 
 interface SchedulerSettings {
   postsPerDay: number;
@@ -68,6 +68,23 @@ export default function SettingsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/vault"] });
       queryClient.invalidateQueries({ queryKey: ["/api/queue"] });
       toast({ title: "Scheduler running", description: "Videos are being queued for upload." });
+    }
+  });
+
+  const [aiPreview, setAiPreview] = useState<{ title: string; description: string } | null>(null);
+  const [previewFilename, setPreviewFilename] = useState("my_video.mp4");
+
+  const previewMutation = useMutation({
+    mutationFn: async (filename: string) => {
+      const res = await apiRequest("POST", "/api/ai/preview", { filename });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setAiPreview({ title: data.title, description: data.description });
+      toast({ title: "AI Preview Generated", description: "Check out the AI-generated title and description below!" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to generate preview.", variant: "destructive" });
     }
   });
 
@@ -153,6 +170,7 @@ export default function SettingsPage() {
                 className="w-full h-10 px-3 bg-[#0f0f0f] border border-[#333] text-white rounded-md"
                 data-testid="select-interval"
               >
+                <option value={20}>20 minutes</option>
                 <option value={30}>30 minutes</option>
                 <option value={60}>1 hour</option>
                 <option value={120}>2 hours</option>
@@ -253,6 +271,60 @@ export default function SettingsPage() {
             </div>
           ) : (
             <p className="text-center text-gray-500 py-4">No videos in vault yet</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="bg-[#1a1a1a] border-[#333]">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-red-500" />
+            AI Caption Preview
+          </CardTitle>
+          <CardDescription>Test how AI generates titles and descriptions for your videos</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex gap-2">
+            <Input
+              value={previewFilename}
+              onChange={(e) => setPreviewFilename(e.target.value)}
+              placeholder="Enter a video filename..."
+              className="bg-[#0f0f0f] border-[#333] text-white flex-1"
+              data-testid="input-preview-filename"
+            />
+            <Button 
+              onClick={() => previewMutation.mutate(previewFilename)}
+              disabled={previewMutation.isPending}
+              className="bg-red-600 hover:bg-red-700"
+              data-testid="button-generate-preview"
+            >
+              {previewMutation.isPending ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              <span className="ml-2">{previewMutation.isPending ? "Generating..." : "Generate"}</span>
+            </Button>
+          </div>
+
+          {aiPreview && (
+            <div className="space-y-3 p-4 bg-[#0f0f0f] rounded-lg border border-[#333]">
+              <div>
+                <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">AI Generated Title</p>
+                <p className="text-white font-bold text-lg">{aiPreview.title}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">AI Generated Description</p>
+                <p className="text-gray-300 text-sm">{aiPreview.description}</p>
+              </div>
+            </div>
+          )}
+
+          {!aiPreview && (
+            <div className="text-center py-6 text-gray-500">
+              <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">Enter a filename and click Generate to preview AI captions</p>
+            </div>
           )}
         </CardContent>
       </Card>
