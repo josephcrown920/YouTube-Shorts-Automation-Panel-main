@@ -7,6 +7,8 @@ import NotFound from "@/pages/not-found";
 import Home from "@/pages/home";
 import AutomationPage from "@/pages/automation";
 import SettingsPage from "@/pages/settings";
+import YouTubeConnectPage from "@/pages/youtube-connect";
+import AnalyticsPage from "@/pages/analytics";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 
@@ -16,6 +18,8 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/automation" component={AutomationPage} />
       <Route path="/settings" component={SettingsPage} />
+      <Route path="/youtube" component={YouTubeConnectPage} />
+      <Route path="/analytics" component={AnalyticsPage} />
       <Route component={NotFound} />
     </Switch>
   );

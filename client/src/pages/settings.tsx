@@ -120,13 +120,13 @@ export default function SettingsPage() {
                 id="postsPerDay"
                 type="number"
                 min={1}
-                max={10}
+                max={50}
                 value={settings.postsPerDay}
-                onChange={(e) => setSettings({ ...settings, postsPerDay: Math.min(10, parseInt(e.target.value) || 1) })}
+                onChange={(e) => setSettings({ ...settings, postsPerDay: Math.min(50, parseInt(e.target.value) || 1) })}
                 className="bg-[#0f0f0f] border-[#333] text-white"
                 data-testid="input-posts-per-day"
               />
-              <p className="text-xs text-gray-500">Maximum 10 posts per day</p>
+              <p className="text-xs text-gray-500">Set how many Shorts to post each day</p>
             </div>
 
             <div className="space-y-2">
