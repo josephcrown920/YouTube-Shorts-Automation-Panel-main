@@ -20,8 +20,7 @@ const menuItems = [
 ];
 
 const secondaryItems = [
-  { title: "Settings", icon: Settings, url: "#" },
-  { title: "Security", icon: Shield, url: "#" },
+  { title: "Settings", icon: Settings, url: "/settings" },
 ];
 
 export function AppSidebar() {

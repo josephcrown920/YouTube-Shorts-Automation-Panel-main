@@ -1,0 +1,259 @@
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import { useState, useEffect } from "react";
+import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen } from "lucide-react";
+
+interface SchedulerSettings {
+  postsPerDay: number;
+  postTimeHour: number;
+  cooldownDays: number;
+  isEnabled: boolean;
+}
+
+interface VaultVideo {
+  filename: string;
+  size: number;
+  addedAt: string;
+}
+
+export default function SettingsPage() {
+  const { toast } = useToast();
+  const [settings, setSettings] = useState<SchedulerSettings>({
+    postsPerDay: 3,
+    postTimeHour: 12,
+    cooldownDays: 30,
+    isEnabled: false
+  });
+
+  const { data: savedSettings, isLoading } = useQuery<SchedulerSettings>({
+    queryKey: ["/api/scheduler/settings"]
+  });
+
+  const { data: vaultVideos } = useQuery<VaultVideo[]>({
+    queryKey: ["/api/vault"]
+  });
+
+  useEffect(() => {
+    if (savedSettings) {
+      setSettings(savedSettings);
+    }
+  }, [savedSettings]);
+
+  const saveMutation = useMutation({
+    mutationFn: async (newSettings: SchedulerSettings) => {
+      return apiRequest("POST", "/api/scheduler/settings", newSettings);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/scheduler/settings"] });
+      toast({ title: "Settings saved", description: "Your scheduler settings have been updated." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to save settings.", variant: "destructive" });
+    }
+  });
+
+  const runNowMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", "/api/scheduler/run");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/vault"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/queue"] });
+      toast({ title: "Scheduler running", description: "Videos are being queued for upload." });
+    }
+  });
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="animate-spin w-8 h-8 border-2 border-red-500 border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-4xl mx-auto space-y-6">
+      <div className="flex items-center gap-3 mb-6">
+        <Settings className="w-8 h-8 text-red-500" />
+        <div>
+          <h1 className="text-2xl font-bold text-white">Scheduler Settings</h1>
+          <p className="text-gray-400">Configure automatic daily posting from your Video Vault</p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card className="bg-[#1a1a1a] border-[#333]">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <Clock className="w-5 h-5 text-red-500" />
+              Posting Schedule
+            </CardTitle>
+            <CardDescription>Configure how many videos to post daily</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="enabled" className="text-gray-300">Enable Scheduler</Label>
+              <Switch
+                id="enabled"
+                checked={settings.isEnabled}
+                onCheckedChange={(checked) => setSettings({ ...settings, isEnabled: checked })}
+                data-testid="switch-scheduler-enabled"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="postsPerDay" className="text-gray-300">Posts Per Day</Label>
+              <Input
+                id="postsPerDay"
+                type="number"
+                min={1}
+                max={6}
+                value={settings.postsPerDay}
+                onChange={(e) => setSettings({ ...settings, postsPerDay: parseInt(e.target.value) || 1 })}
+                className="bg-[#0f0f0f] border-[#333] text-white"
+                data-testid="input-posts-per-day"
+              />
+              <p className="text-xs text-gray-500">YouTube API allows max 6 uploads/day</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="postTimeHour" className="text-gray-300">Post Time (Hour)</Label>
+              <Input
+                id="postTimeHour"
+                type="number"
+                min={0}
+                max={23}
+                value={settings.postTimeHour}
+                onChange={(e) => setSettings({ ...settings, postTimeHour: parseInt(e.target.value) || 12 })}
+                className="bg-[#0f0f0f] border-[#333] text-white"
+                data-testid="input-post-time"
+              />
+              <p className="text-xs text-gray-500">24-hour format (e.g., 14 = 2:00 PM)</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-[#1a1a1a] border-[#333]">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <Repeat className="w-5 h-5 text-red-500" />
+              Cooldown Settings
+            </CardTitle>
+            <CardDescription>Prevent reposting the same video too soon</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="cooldownDays" className="text-gray-300">Cooldown Period (Days)</Label>
+              <Input
+                id="cooldownDays"
+                type="number"
+                min={1}
+                max={365}
+                value={settings.cooldownDays}
+                onChange={(e) => setSettings({ ...settings, cooldownDays: parseInt(e.target.value) || 30 })}
+                className="bg-[#0f0f0f] border-[#333] text-white"
+                data-testid="input-cooldown-days"
+              />
+              <p className="text-xs text-gray-500">Videos won't be reposted until this many days have passed</p>
+            </div>
+
+            <div className="pt-4 space-y-3">
+              <Button 
+                onClick={() => saveMutation.mutate(settings)}
+                disabled={saveMutation.isPending}
+                className="w-full bg-red-600 hover:bg-red-700"
+                data-testid="button-save-settings"
+              >
+                {saveMutation.isPending ? "Saving..." : "Save Settings"}
+              </Button>
+              
+              <Button 
+                onClick={() => runNowMutation.mutate()}
+                disabled={runNowMutation.isPending}
+                variant="outline"
+                className="w-full border-[#333] text-white hover:bg-[#333]"
+                data-testid="button-run-scheduler"
+              >
+                <Play className="w-4 h-4 mr-2" />
+                {runNowMutation.isPending ? "Running..." : "Run Scheduler Now"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="bg-[#1a1a1a] border-[#333]">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <FolderOpen className="w-5 h-5 text-red-500" />
+            Video Vault
+          </CardTitle>
+          <CardDescription>
+            Upload all your videos here. The scheduler will automatically pick and post them daily.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4 p-4 bg-[#0f0f0f] rounded-lg border border-dashed border-[#333]">
+            <div className="text-center text-gray-400">
+              <Upload className="w-8 h-8 mx-auto mb-2 opacity-50" />
+              <p className="text-sm">Upload videos to <code className="text-red-400">Video_Vault/</code> folder</p>
+              <p className="text-xs mt-1">Or use the iOS Shortcut with endpoint: <code className="text-red-400">/api/vault/upload</code></p>
+            </div>
+          </div>
+
+          {vaultVideos && vaultVideos.length > 0 ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm text-gray-400 px-2">
+                <span>Filename</span>
+                <span>Size</span>
+              </div>
+              {vaultVideos.map((video, i) => (
+                <div 
+                  key={i} 
+                  className="flex items-center justify-between p-3 bg-[#0f0f0f] rounded-lg"
+                  data-testid={`vault-video-${i}`}
+                >
+                  <span className="text-gray-300 text-sm truncate max-w-[300px]">{video.filename}</span>
+                  <span className="text-gray-500 text-sm">{formatFileSize(video.size)}</span>
+                </div>
+              ))}
+              <p className="text-center text-sm text-gray-500 pt-2">
+                {vaultVideos.length} video{vaultVideos.length !== 1 ? 's' : ''} in vault
+              </p>
+            </div>
+          ) : (
+            <p className="text-center text-gray-500 py-4">No videos in vault yet</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="bg-[#1a1a1a] border-[#333]">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <Calendar className="w-5 h-5 text-red-500" />
+            How It Works
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-gray-400 space-y-2 text-sm">
+          <p>1. <strong className="text-white">Upload videos</strong> to the Video Vault folder (all at once)</p>
+          <p>2. <strong className="text-white">Enable the scheduler</strong> and set how many posts per day</p>
+          <p>3. <strong className="text-white">Click "Run Scheduler Now"</strong> or wait for the scheduled time</p>
+          <p>4. <strong className="text-white">Videos are queued</strong> to Raw_Videos for processing</p>
+          <p>5. <strong className="text-white">Start the automation engine</strong> to process and upload</p>
+          <p>6. <strong className="text-white">30-day cooldown</strong> prevents the same video from reposting</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
