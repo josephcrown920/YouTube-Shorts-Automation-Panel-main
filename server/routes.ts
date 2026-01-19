@@ -329,6 +329,90 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // YouTube connection status
+  app.get("/api/youtube/status", (_req, res) => {
+    const credentialsPath = path.resolve(process.cwd(), "automation/youtube_credentials.json");
+    const clientSecretsPath = path.resolve(process.cwd(), "automation/client_secrets.json");
+    
+    const hasCredentials = fs.existsSync(credentialsPath);
+    const hasClientSecrets = fs.existsSync(clientSecretsPath);
+    
+    let channelInfo = null;
+    if (hasCredentials) {
+      try {
+        const creds = JSON.parse(fs.readFileSync(credentialsPath, "utf-8"));
+        channelInfo = {
+          connected: true,
+          expiresAt: creds.expiry || null
+        };
+      } catch (e) {
+        channelInfo = { connected: false };
+      }
+    }
+    
+    res.json({
+      connected: hasCredentials,
+      hasClientSecrets,
+      channelInfo
+    });
+  });
+
+  // Start YouTube OAuth flow
+  app.post("/api/youtube/connect", (_req, res) => {
+    const oauthProcess = spawn("python3", ["-u", "automation/youtube_automation.py", "--auth-only"], {
+      cwd: process.cwd(),
+      env: { ...process.env, PYTHONUNBUFFERED: "1" }
+    });
+    
+    let output = "";
+    oauthProcess.stdout?.on("data", (data) => {
+      output += data.toString();
+      console.log("[OAuth]", data.toString());
+    });
+    oauthProcess.stderr?.on("data", (data) => {
+      output += data.toString();
+      console.log("[OAuth Error]", data.toString());
+    });
+    
+    oauthProcess.on("close", (code) => {
+      res.json({ 
+        message: code === 0 ? "OAuth completed" : "OAuth failed", 
+        output, 
+        exitCode: code 
+      });
+    });
+  });
+
+  // YouTube Analytics - fetch from database
+  app.get("/api/youtube/analytics", async (_req, res) => {
+    try {
+      const shorts = await storage.getShorts();
+      const uploaded = shorts.filter(s => s.status === "uploaded");
+      
+      const totalViews = uploaded.reduce((sum, s) => sum + (s.views || 0), 0);
+      const totalVideos = uploaded.length;
+      
+      // Group by date for chart
+      const viewsByDate: Record<string, number> = {};
+      uploaded.forEach(s => {
+        if (s.uploadTime) {
+          const date = new Date(s.uploadTime).toLocaleDateString();
+          viewsByDate[date] = (viewsByDate[date] || 0) + (s.views || 0);
+        }
+      });
+      
+      res.json({
+        totalViews,
+        totalVideos,
+        averageViews: totalVideos > 0 ? Math.round(totalViews / totalVideos) : 0,
+        viewsByDate: Object.entries(viewsByDate).map(([date, views]) => ({ date, views })),
+        recentUploads: uploaded.slice(-10).reverse()
+      });
+    } catch (error) {
+      res.json({ totalViews: 0, totalVideos: 0, averageViews: 0, viewsByDate: [], recentUploads: [] });
+    }
+  });
+
   // Run scheduler manually
   app.post("/api/scheduler/run", (_req, res) => {
     const schedulerProcess = spawn("python3", ["-u", "automation/scheduler.py", "post"], {

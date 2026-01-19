@@ -15,8 +15,8 @@ import { Link, useLocation } from "wouter";
 const menuItems = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
   { title: "Automation", icon: Zap, url: "/automation" },
-  { title: "YouTube Connect", icon: Youtube, url: "#" },
-  { title: "Analytics", icon: BarChart3, url: "#" },
+  { title: "YouTube Connect", icon: Youtube, url: "/youtube" },
+  { title: "Analytics", icon: BarChart3, url: "/analytics" },
 ];
 
 const secondaryItems = [
