@@ -121,6 +121,58 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  // Preview AI-generated caption (demo)
+  app.post("/api/ai/preview", async (req, res) => {
+    const { filename } = req.body;
+    const videoName = filename || "sample_video.mp4";
+    
+    try {
+      const OpenAI = (await import("openai")).default;
+      const openai = new OpenAI();
+      
+      const prompt = `You are a viral YouTube Shorts content creator. Generate an engaging title and description for a YouTube Short video.
+
+The video file is named: "${videoName}"
+
+Create content that:
+- Uses attention-grabbing hooks
+- Is optimized for YouTube Shorts algorithm
+- Appeals to young audiences (18-35)
+- Uses power words that drive engagement
+
+Respond in this exact JSON format:
+{
+  "title": "Your catchy title here (max 100 chars)",
+  "description": "Your engaging description with hashtags (max 500 chars)"
+}`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" }
+      });
+      
+      const content = response.choices[0]?.message?.content || '{}';
+      const result = JSON.parse(content);
+      
+      res.json({
+        success: true,
+        filename: videoName,
+        title: result.title || "Epic Moment You Can't Miss!",
+        description: result.description || "Watch until the end! #shorts #viral #fyp"
+      });
+    } catch (error: any) {
+      // Return demo content if API fails
+      res.json({
+        success: true,
+        filename: videoName,
+        title: "Unbelievable Transformation in 60 Seconds!",
+        description: "You won't believe what happens next! This is absolutely incredible. Watch until the end for the best part! #shorts #viral #fyp #trending #mustwatch",
+        demo: true
+      });
+    }
+  });
+
   // Stop automation
   app.post("/api/automation/stop", (_req, res) => {
     if (!automationProcess) {
