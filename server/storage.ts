@@ -1,4 +1,4 @@
-import { Short, InsertShort, User, InsertUser } from "@shared/schema";
+import { Short, InsertShort, User, InsertUser, SchedulerSettings } from "@shared/schema";
 
 export interface IStorage {
   // Users
@@ -11,16 +11,22 @@ export interface IStorage {
   getShort(id: number): Promise<Short | undefined>;
   createShort(short: InsertShort): Promise<Short>;
   updateShortStatus(id: number, status: string, youtubeId?: string): Promise<Short>;
+
+  // Scheduler
+  getSchedulerSettings(): Promise<SchedulerSettings | null>;
+  updateSchedulerSettings(settings: Partial<SchedulerSettings>): Promise<SchedulerSettings>;
 }
 
 export class MemStorage implements IStorage {
   private users: Map<number, User>;
   private shorts: Map<number, Short>;
+  private schedulerSettings: SchedulerSettings | null;
   private currentIds: { [key: string]: number };
 
   constructor() {
     this.users = new Map();
     this.shorts = new Map();
+    this.schedulerSettings = null;
     this.currentIds = { users: 1, shorts: 1 };
     this.seed();
   }
@@ -78,6 +84,26 @@ export class MemStorage implements IStorage {
     const updated = { ...short, status, youtubeId: youtubeId ?? short.youtubeId };
     this.shorts.set(id, updated);
     return updated;
+  }
+
+  async getSchedulerSettings(): Promise<SchedulerSettings | null> {
+    return this.schedulerSettings;
+  }
+
+  async updateSchedulerSettings(settings: Partial<SchedulerSettings>): Promise<SchedulerSettings> {
+    if (!this.schedulerSettings) {
+      this.schedulerSettings = {
+        id: 1,
+        postsPerDay: settings.postsPerDay ?? 3,
+        postTimeHour: settings.postTimeHour ?? 12,
+        cooldownDays: settings.cooldownDays ?? 30,
+        isEnabled: settings.isEnabled ?? false,
+        lastRunAt: null
+      };
+    } else {
+      this.schedulerSettings = { ...this.schedulerSettings, ...settings };
+    }
+    return this.schedulerSettings;
   }
 }
 
