@@ -197,13 +197,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
   });
 
-  // Video Vault endpoints
-  app.get("/api/vault", (_req, res) => {
+  // Video Vault endpoints - syncs filesystem with database for cooldown tracking
+  app.get("/api/vault", async (_req, res) => {
     const vaultDir = path.resolve(process.cwd(), "Video_Vault");
     try {
       if (!fs.existsSync(vaultDir)) {
         fs.mkdirSync(vaultDir, { recursive: true });
       }
+      
       const files = fs.readdirSync(vaultDir)
         .filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f))
         .map(filename => {
@@ -216,6 +217,21 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           };
         })
         .filter(f => f.size > 0);
+      
+      // Sync files to database for scheduler tracking
+      try {
+        const { db } = await import("./db");
+        const { videoVault } = await import("@shared/schema");
+        
+        for (const file of files) {
+          await db.insert(videoVault)
+            .values({ filename: file.filename, status: "ready" })
+            .onConflictDoNothing();
+        }
+      } catch (dbError) {
+        console.error("Failed to sync vault to DB:", dbError);
+      }
+      
       res.json(files);
     } catch (error) {
       res.json([]);
@@ -249,26 +265,68 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
   });
 
-  // Scheduler settings
+  // Scheduler settings - uses database directly for Python scheduler compatibility
   app.get("/api/scheduler/settings", async (_req, res) => {
-    const settings = await storage.getSchedulerSettings();
-    res.json(settings || {
-      postsPerDay: 3,
-      postTimeHour: 12,
-      cooldownDays: 30,
-      isEnabled: false
-    });
+    try {
+      const { db } = await import("./db");
+      const { schedulerSettings } = await import("@shared/schema");
+      const settings = await db.select().from(schedulerSettings).limit(1);
+      
+      if (settings.length === 0) {
+        // Create default settings if none exist
+        const defaults = {
+          postsPerDay: 3,
+          postTimeHour: 12,
+          cooldownDays: 30,
+          isEnabled: false
+        };
+        await db.insert(schedulerSettings).values(defaults);
+        res.json(defaults);
+      } else {
+        res.json(settings[0]);
+      }
+    } catch (error) {
+      res.json({
+        postsPerDay: 3,
+        postTimeHour: 12,
+        cooldownDays: 30,
+        isEnabled: false
+      });
+    }
   });
 
   app.post("/api/scheduler/settings", async (req, res) => {
-    const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
-    await storage.updateSchedulerSettings({
-      postsPerDay: postsPerDay || 3,
-      postTimeHour: postTimeHour || 12,
-      cooldownDays: cooldownDays || 30,
-      isEnabled: isEnabled || false
-    });
-    res.json({ message: "Settings updated" });
+    try {
+      const { db } = await import("./db");
+      const { schedulerSettings } = await import("@shared/schema");
+      const { eq } = await import("drizzle-orm");
+      const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
+      
+      const existing = await db.select().from(schedulerSettings).limit(1);
+      
+      if (existing.length === 0) {
+        await db.insert(schedulerSettings).values({
+          postsPerDay: postsPerDay || 3,
+          postTimeHour: postTimeHour || 12,
+          cooldownDays: cooldownDays || 30,
+          isEnabled: isEnabled || false
+        });
+      } else {
+        await db.update(schedulerSettings)
+          .set({
+            postsPerDay: postsPerDay || 3,
+            postTimeHour: postTimeHour || 12,
+            cooldownDays: cooldownDays || 30,
+            isEnabled: isEnabled || false
+          })
+          .where(eq(schedulerSettings.id, existing[0].id));
+      }
+      
+      res.json({ message: "Settings updated" });
+    } catch (error) {
+      console.error("Failed to update scheduler settings:", error);
+      res.status(500).json({ message: "Failed to update settings" });
+    }
   });
 
   // Run scheduler manually
