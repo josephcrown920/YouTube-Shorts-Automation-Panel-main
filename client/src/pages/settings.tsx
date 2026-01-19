@@ -12,6 +12,7 @@ import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen } from "luc
 interface SchedulerSettings {
   postsPerDay: number;
   postTimeHour: number;
+  intervalMinutes: number;
   cooldownDays: number;
   isEnabled: boolean;
 }
@@ -25,8 +26,9 @@ interface VaultVideo {
 export default function SettingsPage() {
   const { toast } = useToast();
   const [settings, setSettings] = useState<SchedulerSettings>({
-    postsPerDay: 3,
+    postsPerDay: 6,
     postTimeHour: 12,
+    intervalMinutes: 60,
     cooldownDays: 30,
     isEnabled: false
   });
@@ -118,17 +120,17 @@ export default function SettingsPage() {
                 id="postsPerDay"
                 type="number"
                 min={1}
-                max={6}
+                max={10}
                 value={settings.postsPerDay}
-                onChange={(e) => setSettings({ ...settings, postsPerDay: parseInt(e.target.value) || 1 })}
+                onChange={(e) => setSettings({ ...settings, postsPerDay: Math.min(10, parseInt(e.target.value) || 1) })}
                 className="bg-[#0f0f0f] border-[#333] text-white"
                 data-testid="input-posts-per-day"
               />
-              <p className="text-xs text-gray-500">YouTube API allows max 6 uploads/day</p>
+              <p className="text-xs text-gray-500">Maximum 10 posts per day</p>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="postTimeHour" className="text-gray-300">Post Time (Hour)</Label>
+              <Label htmlFor="postTimeHour" className="text-gray-300">Start Time (Hour)</Label>
               <Input
                 id="postTimeHour"
                 type="number"
@@ -139,7 +141,24 @@ export default function SettingsPage() {
                 className="bg-[#0f0f0f] border-[#333] text-white"
                 data-testid="input-post-time"
               />
-              <p className="text-xs text-gray-500">24-hour format (e.g., 14 = 2:00 PM)</p>
+              <p className="text-xs text-gray-500">24-hour format - when first post goes out</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="intervalMinutes" className="text-gray-300">Interval Between Posts</Label>
+              <select
+                id="intervalMinutes"
+                value={settings.intervalMinutes}
+                onChange={(e) => setSettings({ ...settings, intervalMinutes: parseInt(e.target.value) })}
+                className="w-full h-10 px-3 bg-[#0f0f0f] border border-[#333] text-white rounded-md"
+                data-testid="select-interval"
+              >
+                <option value={30}>30 minutes</option>
+                <option value={60}>1 hour</option>
+                <option value={120}>2 hours</option>
+                <option value={180}>3 hours</option>
+              </select>
+              <p className="text-xs text-gray-500">Time gap between each post</p>
             </div>
           </CardContent>
         </Card>

@@ -30,8 +30,9 @@ export const videoVault = pgTable("video_vault", {
 
 export const schedulerSettings = pgTable("scheduler_settings", {
   id: serial("id").primaryKey(),
-  postsPerDay: integer("posts_per_day").default(3),
+  postsPerDay: integer("posts_per_day").default(6),
   postTimeHour: integer("post_time_hour").default(12), // 24-hour format
+  intervalMinutes: integer("interval_minutes").default(60), // minutes between posts
   cooldownDays: integer("cooldown_days").default(30),
   isEnabled: boolean("is_enabled").default(false),
   lastRunAt: timestamp("last_run_at"),
