@@ -185,7 +185,7 @@ def process_video(filepath):
         duration = clip.duration
         
         if duration > 60:
-            clip = clip.subclip(0, 60)
+            clip = clip.with_subclip(0, 60)
         
         new_path = PROCESSED_FOLDER / Path(filepath).name
         print(f"Processing video: {filepath} -> {new_path}")
@@ -193,9 +193,7 @@ def process_video(filepath):
         clip.write_videofile(
             str(new_path),
             codec="libx264",
-            audio_codec="aac",
-            verbose=False,
-            logger=None
+            audio_codec="aac"
         )
         
         clip.close()
