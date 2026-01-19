@@ -90,9 +90,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
     try {
       automationLogs = ["Starting automation engine..."];
-      automationProcess = spawn("python3", ["automation/youtube_automation.py"], {
+      automationProcess = spawn("python3", ["-u", "automation/youtube_automation.py"], {
         cwd: process.cwd(),
-        env: process.env
+        env: { ...process.env, PYTHONUNBUFFERED: "1" }
       });
 
       automationStatus = "running";
