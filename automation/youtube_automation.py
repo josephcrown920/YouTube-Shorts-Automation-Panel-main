@@ -110,14 +110,55 @@ def youtube_authenticate():
     return build("youtube", "v3", credentials=creds)
 
 
+# --- BRANDING FROM DATABASE ---
+def get_channel_branding():
+    """Fetch channel branding settings from the database"""
+    db_url = os.getenv("DATABASE_URL")
+    if not db_url:
+        return {}
+    try:
+        import psycopg2
+        conn = psycopg2.connect(db_url)
+        cur = conn.cursor()
+        cur.execute("SELECT channel_name, niche, tone, target_audience, keywords, sample_titles, upload_privacy FROM channel_branding LIMIT 1")
+        row = cur.fetchone()
+        cur.close()
+        conn.close()
+        if row:
+            return {
+                "channel_name": row[0] or "",
+                "niche": row[1] or "",
+                "tone": row[2] or "energetic",
+                "target_audience": row[3] or "18-35",
+                "keywords": row[4] or "",
+                "sample_titles": row[5] or "",
+                "upload_privacy": row[6] or "private",
+            }
+    except Exception as e:
+        print(f"Could not fetch branding: {e}")
+    return {}
+
+
 # --- AI TITLE/HOOK GENERATION ---
 def generate_title_hook(filename):
-    """Generate catchy YouTube Shorts title and description using OpenAI"""
+    """Generate catchy YouTube Shorts title and description using OpenAI, matching channel branding"""
     if not OPENAI_API_KEY:
         return f"Check out this short!", f"Video: {filename} #shorts #viral"
     
+    branding = get_channel_branding()
+    branding_context = ""
+    if branding:
+        parts = []
+        if branding.get("channel_name"): parts.append(f'Channel: "{branding["channel_name"]}"')
+        if branding.get("niche"): parts.append(f'Niche: {branding["niche"]}')
+        if branding.get("tone"): parts.append(f'Tone: {branding["tone"]}')
+        if branding.get("target_audience"): parts.append(f'Target audience: {branding["target_audience"]}')
+        if branding.get("keywords"): parts.append(f'Brand keywords: {branding["keywords"]}')
+        if branding.get("sample_titles"): parts.append(f'Example titles for style reference:\n{branding["sample_titles"]}')
+        if parts:
+            branding_context = "\n\nChannel Branding (match this style closely):\n" + "\n".join(parts)
+    
     try:
-        # Initialize OpenAI client (supports Replit AI Integration with custom base_url)
         client_kwargs = {"api_key": OPENAI_API_KEY}
         if OPENAI_BASE_URL:
             client_kwargs["base_url"] = OPENAI_BASE_URL
@@ -127,11 +168,11 @@ def generate_title_hook(filename):
             messages=[
                 {
                     "role": "system",
-                    "content": "You are a YouTube Shorts expert. Create viral, SEO-optimized titles and descriptions. Always include 3-5 relevant hashtags and a strong call to action."
+                    "content": "You are a YouTube Shorts expert. Create viral, SEO-optimized titles and descriptions that match the channel's branding exactly. Always include 3-5 relevant hashtags and a strong call to action."
                 },
                 {
                     "role": "user",
-                    "content": f"Generate a catchy YouTube Shorts title (max 100 chars) and a 2-3 line description with hashtags for a video named: {filename}. Format: TITLE\\n\\nDESCRIPTION"
+                    "content": f"Generate a catchy YouTube Shorts title (max 100 chars) and a 2-3 line description with hashtags for a video named: {filename}.{branding_context}\n\nFormat: TITLE\\n\\nDESCRIPTION"
                 }
             ],
             max_tokens=150
@@ -143,7 +184,6 @@ def generate_title_hook(filename):
         title = parts[0].strip()[:100]
         description = parts[1].strip() if len(parts) > 1 else ""
         
-        # Ensure #shorts is in description
         if "#shorts" not in description.lower():
             description += "\n\n#shorts #viral #automation"
             
@@ -231,9 +271,12 @@ def send_telegram_message(message):
 
 # --- UPLOAD TO YOUTUBE ---
 def upload_video(filepath, youtube_client):
-    """Upload processed video to YouTube"""
+    """Upload processed video to YouTube (privacy from branding settings, defaults to private)"""
     try:
         title, description = generate_title_hook(Path(filepath).name)
+        
+        branding = get_channel_branding()
+        privacy = branding.get("upload_privacy", "private") or "private"
         
         request = youtube_client.videos().insert(
             part="snippet,status",
@@ -244,7 +287,7 @@ def upload_video(filepath, youtube_client):
                     "tags": ["shorts", "automation"],
                     "categoryId": "22"  # People & Blogs
                 },
-                "status": {"privacyStatus": "public"}
+                "status": {"privacyStatus": privacy}
             },
             media_body=filepath
         )
