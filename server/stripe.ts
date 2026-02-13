@@ -12,7 +12,8 @@ function getStripe(): Stripe | null {
 
 const PRICE_AMOUNT = 500;
 const PRICE_CURRENCY = "usd";
-const PLAN_NAME = "OTM Pro Monthly";
+const PLAN_NAME = "NBA Josh's YouTube Shorts Automation Pro";
+const TRIAL_DURATION_MS = 30 * 60 * 1000;
 
 function isAdmin(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -29,15 +30,64 @@ export function registerStripeRoutes(app: Express) {
       if (!user) return res.status(404).json({ message: "User not found" });
 
       const admin = isAdmin(user.email);
+
+      let trialActive = false;
+      let trialEndsAt: string | null = null;
+      let trialExpired = false;
+      let trialRemainingMs = 0;
+
+      if (!admin && user.subscriptionStatus !== "active" && user.trialStartedAt) {
+        const trialEnd = new Date(user.trialStartedAt.getTime() + TRIAL_DURATION_MS);
+        const now = new Date();
+        if (now < trialEnd) {
+          trialActive = true;
+          trialRemainingMs = trialEnd.getTime() - now.getTime();
+          trialEndsAt = trialEnd.toISOString();
+        } else {
+          trialExpired = true;
+        }
+      }
+
+      const hasAccess = admin || user.subscriptionStatus === "active" || trialActive;
+
       res.json({
         isAdmin: admin,
         subscriptionStatus: admin ? "active" : (user.subscriptionStatus || "inactive"),
-        hasAccess: admin || user.subscriptionStatus === "active",
+        hasAccess,
         stripeCustomerId: user.stripeCustomerId,
+        trialActive,
+        trialEndsAt,
+        trialExpired,
+        trialRemainingMs,
+        trialStartedAt: user.trialStartedAt?.toISOString() || null,
       });
     } catch (error) {
       console.error("Subscription status error:", error);
       res.status(500).json({ message: "Failed to get subscription status" });
+    }
+  });
+
+  app.post("/api/subscription/start-trial", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+
+      if (!user) return res.status(404).json({ message: "User not found" });
+      if (isAdmin(user.email)) return res.json({ message: "Admin has full access", hasAccess: true });
+      if (user.subscriptionStatus === "active") return res.json({ message: "Already subscribed", hasAccess: true });
+      if (user.trialStartedAt) return res.status(400).json({ message: "Trial already used" });
+
+      await db.update(users).set({ trialStartedAt: new Date() }).where(eq(users.id, userId));
+
+      res.json({
+        message: "Trial started! You have 30 minutes to try the app.",
+        trialActive: true,
+        trialEndsAt: new Date(Date.now() + TRIAL_DURATION_MS).toISOString(),
+        trialRemainingMs: TRIAL_DURATION_MS,
+      });
+    } catch (error) {
+      console.error("Start trial error:", error);
+      res.status(500).json({ message: "Failed to start trial" });
     }
   });
 
