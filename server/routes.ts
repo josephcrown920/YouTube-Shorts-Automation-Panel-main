@@ -414,6 +414,40 @@ If users ask about something unrelated to the platform, politely redirect them t
     });
   });
 
+  app.delete("/api/vault/:filename", (req, res) => {
+    const { filename } = req.params;
+    const vaultDir = path.resolve(process.cwd(), "Video_Vault");
+    const filePath = path.join(vaultDir, filename);
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+        res.json({ success: true, message: "Video removed from vault" });
+      } else {
+        res.status(404).json({ message: "File not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete file" });
+    }
+  });
+
+  app.post("/api/vault/send-to-queue/:filename", (req, res) => {
+    const { filename } = req.params;
+    const vaultDir = path.resolve(process.cwd(), "Video_Vault");
+    const rawDir = path.resolve(process.cwd(), "Raw_Videos");
+    const src = path.join(vaultDir, filename);
+    const dest = path.join(rawDir, filename);
+    try {
+      if (!fs.existsSync(src)) {
+        return res.status(404).json({ message: "File not found in vault" });
+      }
+      if (!fs.existsSync(rawDir)) fs.mkdirSync(rawDir, { recursive: true });
+      fs.copyFileSync(src, dest);
+      res.json({ success: true, message: "Video sent to automation queue" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to send video to queue" });
+    }
+  });
+
   // Scheduler settings - uses database directly for Python scheduler compatibility
   app.get("/api/scheduler/settings", async (_req, res) => {
     try {
