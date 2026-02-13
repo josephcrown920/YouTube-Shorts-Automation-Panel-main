@@ -51,10 +51,20 @@ Preferred communication style: Simple, everyday language.
 - **Auth Files**: `server/replit_integrations/auth/` contains auth setup, routes, and storage
 - **Client Auth**: `client/src/hooks/use-auth.ts` provides React hook for auth state
 
+### Stories Hub (Multi-Platform Add-on)
+- **Price**: $1/month add-on on top of the $5/month base subscription ($6/month total)
+- **Platforms**: Instagram Stories, TikTok Stories, Snapchat Stories, Facebook Stories
+- **Payment**: Same crypto (USDC/USDT) + Nigerian bank transfer (UBA) flow as base subscription
+- **Schema Fields**: `storiesAddon` (boolean) and `storiesAddonStatus` (varchar) on users table
+- **Platform Connections**: Stored in `platform_connections` table, scoped by userId, tokens never exposed to frontend
+- **Admin**: Can activate Stories add-on for users via admin dashboard
+- **Owner emails get free access** to Stories add-on (same admin emails)
+
 ### Database Schema
-- **Users Table** (auth): Managed by Replit Auth with id (varchar UUID), email, firstName, lastName, profileImageUrl, timestamps
+- **Users Table** (auth): Managed by Replit Auth with id (varchar UUID), email, firstName, lastName, profileImageUrl, storiesAddon, storiesAddonStatus, timestamps
 - **Sessions Table**: Stores authentication sessions (managed by connect-pg-simple)
 - **Shorts Table**: Tracks uploaded shorts with filename, youtube_id, title, description, views, upload_time, processed status
+- **Platform Connections Table**: Stores OAuth tokens for Instagram, TikTok, Snapchat, Facebook per user
 
 ## External Dependencies
 

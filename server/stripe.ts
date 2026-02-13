@@ -60,6 +60,8 @@ export function registerStripeRoutes(app: Express) {
         trialExpired,
         trialRemainingMs,
         trialStartedAt: user.trialStartedAt?.toISOString() || null,
+        storiesAddon: admin || user.storiesAddon === true,
+        storiesAddonStatus: admin ? "active" : (user.storiesAddonStatus || "inactive"),
       });
     } catch (error) {
       console.error("Subscription status error:", error);
@@ -296,7 +298,8 @@ export function registerStripeRoutes(app: Express) {
 
       const totalUsers = allUsers.length;
       const activeSubscribers = allUsers.filter(u => u.subscriptionStatus === "active" && !isAdmin(u.email)).length;
-      const revenue = activeSubscribers * 5;
+      const storiesSubscribers = allUsers.filter(u => u.storiesAddon === true && !isAdmin(u.email)).length;
+      const revenue = (activeSubscribers * 5) + (storiesSubscribers * 1);
 
       res.json({
         users: usersWithRole,
@@ -320,6 +323,93 @@ export function registerStripeRoutes(app: Express) {
       res.json({ isAdmin: user ? isAdmin(user.email) : false });
     } catch (error) {
       res.json({ isAdmin: false });
+    }
+  });
+
+  app.get("/api/stories/status", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      const admin = isAdmin(user.email);
+      const hasStoriesAddon = admin || user.storiesAddon === true || user.storiesAddonStatus === "active";
+
+      res.json({
+        hasStoriesAddon,
+        storiesAddonStatus: admin ? "active" : (user.storiesAddonStatus || "inactive"),
+        isAdmin: admin,
+      });
+    } catch (error) {
+      console.error("Stories status error:", error);
+      res.status(500).json({ message: "Failed to get stories status" });
+    }
+  });
+
+  app.post("/api/stories/crypto-payment", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { txHash } = req.body;
+      if (!txHash) return res.status(400).json({ message: "Transaction hash is required" });
+
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      console.log(`[Stories Crypto] User: ${user.email || userId} | TX: ${txHash}`);
+
+      await db.update(users).set({
+        storiesAddonStatus: "pending_crypto",
+      }).where(eq(users.id, userId));
+
+      res.json({ success: true, message: "Stories add-on payment submitted for verification" });
+    } catch (error) {
+      console.error("Stories crypto error:", error);
+      res.status(500).json({ message: "Failed to submit payment" });
+    }
+  });
+
+  app.post("/api/stories/bank-transfer", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { senderName } = req.body;
+      if (!senderName) return res.status(400).json({ message: "Sender name is required" });
+
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      console.log(`[Stories Bank Transfer] User: ${user.email || userId} | Sender: ${senderName}`);
+
+      await db.update(users).set({
+        storiesAddonStatus: "pending_crypto",
+      }).where(eq(users.id, userId));
+
+      res.json({ success: true, message: "Stories add-on transfer submitted for verification" });
+    } catch (error) {
+      console.error("Stories bank transfer error:", error);
+      res.status(500).json({ message: "Failed to submit transfer" });
+    }
+  });
+
+  app.post("/api/admin/activate-stories", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const adminId = req.user.claims.sub;
+      const [adminUser] = await db.select().from(users).where(eq(users.id, adminId));
+      if (!adminUser || !isAdmin(adminUser.email)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
+      const { userId } = req.body;
+      if (!userId) return res.status(400).json({ message: "User ID required" });
+
+      await db.update(users).set({
+        storiesAddon: true,
+        storiesAddonStatus: "active",
+      }).where(eq(users.id, userId));
+
+      res.json({ success: true, message: "Stories add-on activated" });
+    } catch (error) {
+      console.error("Activate stories error:", error);
+      res.status(500).json({ message: "Failed to activate stories add-on" });
     }
   });
 }

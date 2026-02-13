@@ -16,6 +16,7 @@ import ContactPage from "@/pages/contact";
 import PrivacyPage from "@/pages/privacy";
 import BrandingPage from "@/pages/branding";
 import VaultPage from "@/pages/vault";
+import StoriesPage from "@/pages/stories";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AIAssistant } from "@/components/ai-assistant";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -37,6 +38,7 @@ function Router() {
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/branding" component={BrandingPage} />
       <Route path="/vault" component={VaultPage} />
+      <Route path="/stories" component={StoriesPage} />
       <Route component={NotFound} />
     </Switch>
   );

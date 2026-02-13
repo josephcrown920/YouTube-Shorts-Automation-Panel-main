@@ -1,8 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Users, DollarSign, Crown, UserCheck, Loader2 } from "lucide-react";
+import { Users, DollarSign, Crown, UserCheck, Loader2, Layers, CheckCircle2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 interface AdminUser {
   id: string;
@@ -11,6 +14,8 @@ interface AdminUser {
   lastName: string | null;
   profileImageUrl: string | null;
   subscriptionStatus: string | null;
+  storiesAddon: boolean | null;
+  storiesAddonStatus: string | null;
   isAdmin: boolean;
   hasAccess: boolean;
   createdAt: string | null;
@@ -27,9 +32,32 @@ interface AdminData {
 }
 
 export default function AdminPage() {
+  const { toast } = useToast();
   const { data, isLoading } = useQuery<AdminData>({
     queryKey: ["/api/admin/users"],
     retry: false,
+  });
+
+  const activateUserMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const res = await apiRequest("POST", "/api/admin/activate-user", { userId });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "User subscription activated" });
+    },
+  });
+
+  const activateStoriesMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const res = await apiRequest("POST", "/api/admin/activate-stories", { userId });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Stories add-on activated" });
+    },
   });
 
   if (isLoading) {
@@ -125,9 +153,38 @@ export default function AdminPage() {
                     {!user.isAdmin && user.hasAccess && (
                       <Badge variant="secondary">Subscribed</Badge>
                     )}
-                    {!user.isAdmin && !user.hasAccess && (
+                    {!user.isAdmin && !user.hasAccess && user.subscriptionStatus === "pending_crypto" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => activateUserMutation.mutate(user.id)}
+                        disabled={activateUserMutation.isPending}
+                        data-testid={`button-activate-user-${user.id}`}
+                      >
+                        <CheckCircle2 className="w-3 h-3 mr-1" />
+                        Activate
+                      </Button>
+                    )}
+                    {!user.isAdmin && !user.hasAccess && user.subscriptionStatus !== "pending_crypto" && (
                       <Badge variant="outline">Free</Badge>
                     )}
+                    {user.storiesAddon ? (
+                      <Badge variant="secondary" className="gap-1">
+                        <Layers className="w-3 h-3" />
+                        Stories
+                      </Badge>
+                    ) : user.storiesAddonStatus === "pending_crypto" ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => activateStoriesMutation.mutate(user.id)}
+                        disabled={activateStoriesMutation.isPending}
+                        data-testid={`button-activate-stories-${user.id}`}
+                      >
+                        <Layers className="w-3 h-3 mr-1" />
+                        Activate Stories
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               ))}
