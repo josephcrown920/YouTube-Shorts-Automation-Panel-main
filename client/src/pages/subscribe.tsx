@@ -1,10 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Youtube, Zap, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark } from "lucide-react";
+import { Youtube, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createCheckout, startTrial, useSubscription } from "@/hooks/use-subscription";
+import { startTrial, useSubscription } from "@/hooks/use-subscription";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 
@@ -264,24 +264,10 @@ function BankTransferCard() {
 }
 
 export default function SubscribePage() {
-  const [loading, setLoading] = useState(false);
   const [trialLoading, setTrialLoading] = useState(false);
   const { user } = useAuth();
   const { trialActive, trialEndsAt, trialExpired, trialStartedAt } = useSubscription();
   const { toast } = useToast();
-
-  const handleSubscribe = async () => {
-    setLoading(true);
-    try {
-      const url = await createCheckout();
-      if (url) window.location.href = url;
-    } catch (error) {
-      console.error("Checkout error:", error);
-      toast({ title: "Could not start checkout", variant: "destructive" });
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleStartTrial = async () => {
     setTrialLoading(true);
@@ -372,7 +358,7 @@ export default function SubscribePage() {
             </div>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-3 mb-6">
+            <ul className="space-y-3 mb-4">
               {features.map((feature, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm">
                   <Check className="w-4 h-4 text-primary mt-0.5 shrink-0" />
@@ -380,20 +366,9 @@ export default function SubscribePage() {
                 </li>
               ))}
             </ul>
-            <Button
-              className="w-full"
-              size="lg"
-              onClick={handleSubscribe}
-              disabled={loading}
-              data-testid="button-subscribe"
-            >
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
-              ) : (
-                <Zap className="w-4 h-4 mr-2" />
-              )}
-              {loading ? "Loading..." : "Subscribe Now"}
-            </Button>
+            <p className="text-center text-muted-foreground text-xs">
+              Choose a payment method below to subscribe
+            </p>
           </CardContent>
         </Card>
 
@@ -401,8 +376,11 @@ export default function SubscribePage() {
 
         <BankTransferCard />
 
-        <div className="text-center">
-          <a href="/api/logout" className="text-xs text-muted-foreground hover:underline">
+        <div className="text-center space-y-1">
+          <a href="/privacy" className="text-xs text-muted-foreground hover:underline block">
+            Privacy Policy
+          </a>
+          <a href="/api/logout" className="text-xs text-muted-foreground hover:underline block">
             Sign out
           </a>
         </div>
