@@ -39,8 +39,15 @@ Preferred communication style: Simple, everyday language.
 4. Processed videos uploaded to YouTube via Google API
 5. Metadata stored in CSV file under `AI_Processed/Metadata_CSV/`
 
+### Authentication
+- **Replit Auth**: OpenID Connect-based authentication supporting Google, GitHub, X, Apple, and email/password sign-in
+- **Session Management**: PostgreSQL-backed sessions with express-session and connect-pg-simple
+- **Auth Files**: `server/replit_integrations/auth/` contains auth setup, routes, and storage
+- **Client Auth**: `client/src/hooks/use-auth.ts` provides React hook for auth state
+
 ### Database Schema
-- **Users Table**: Basic authentication with id, username, password
+- **Users Table** (auth): Managed by Replit Auth with id (varchar UUID), email, firstName, lastName, profileImageUrl, timestamps
+- **Sessions Table**: Stores authentication sessions (managed by connect-pg-simple)
 - **Shorts Table**: Tracks uploaded shorts with filename, youtube_id, title, description, views, upload_time, processed status
 
 ## External Dependencies
