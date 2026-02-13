@@ -28,7 +28,7 @@ export const schedulerSettings = pgTable("scheduler_settings", {
   id: serial("id").primaryKey(),
   postsPerDay: integer("posts_per_day").default(6),
   postTimeHour: integer("post_time_hour").default(12),
-  intervalMinutes: integer("interval_minutes").default(60),
+  intervalMinutes: integer("interval_minutes").default(20),
   cooldownDays: integer("cooldown_days").default(30),
   isEnabled: boolean("is_enabled").default(false),
   lastRunAt: timestamp("last_run_at"),
