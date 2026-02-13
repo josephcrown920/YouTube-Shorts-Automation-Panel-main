@@ -226,7 +226,7 @@ function BankTransferCard() {
           </div>
           <div className="flex items-center justify-between gap-2 text-sm">
             <span className="text-muted-foreground">Account Name:</span>
-            <span className="font-medium" data-testid="text-account-name">YouTube Automation Pro</span>
+            <span className="font-medium" data-testid="text-account-name">Sunday Joseph Lucky</span>
           </div>
         </div>
 
