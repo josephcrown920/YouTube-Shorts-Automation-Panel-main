@@ -10,7 +10,7 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown, Mail, Shield, Palette } from "lucide-react";
+import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown, Mail, Shield, Palette, FolderOpen } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -22,6 +22,7 @@ const menuItems = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
   { title: "Automation", icon: Zap, url: "/automation" },
   { title: "YouTube Connect", icon: Youtube, url: "/youtube" },
+  { title: "Video Vault", icon: FolderOpen, url: "/vault" },
   { title: "Channel Branding", icon: Palette, url: "/branding" },
   { title: "Analytics", icon: BarChart3, url: "/analytics" },
 ];

@@ -2,11 +2,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Youtube, BarChart3, Zap, Share2, Settings } from "lucide-react";
 import { Link } from "wouter";
+import { AIGreeting } from "@/components/ai-greeting";
 
 export default function Home() {
   return (
     <div className="min-h-screen w-full bg-background text-foreground p-4 font-sans">
       <div className="max-w-3xl mx-auto">
+        <AIGreeting />
         <div className="flex items-center justify-between mb-12 pt-8 border-b border-border pb-6 flex-wrap gap-4">
           <div className="flex items-center gap-2">
             <div className="bg-primary p-2 rounded-md">
@@ -114,8 +116,8 @@ export default function Home() {
             </Button>
           </Link>
           <Link href="/settings">
-            <Button variant="outline" size="icon" className="h-14 w-14" data-testid="button-settings">
-              <Settings className="w-6 h-6" />
+            <Button variant="outline" size="lg" data-testid="button-settings">
+              <Settings className="w-5 h-5" />
             </Button>
           </Link>
         </div>

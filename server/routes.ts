@@ -321,6 +321,41 @@ If users ask about something unrelated to the platform, politely redirect them t
     }
   });
 
+  app.post("/api/greeting", isAuthenticated, async (req: any, res: Response) => {
+    const user = req.user;
+    const userName = user?.firstName || user?.email?.split("@")[0] || req.body.userName;
+    const isReturning = req.body.isReturning;
+    try {
+      const OpenAI = (await import("openai")).default;
+      const openai = new OpenAI();
+
+      const prompt = isReturning
+        ? `Generate a short, warm, personalized welcome-back greeting for a returning user named "${userName || "there"}" on "NBA's YouTube Shorts Automation" platform. Reference their continued content creation journey. Keep it to 1-2 sentences, be energetic and motivating. Don't use emojis.`
+        : `Generate a short, exciting welcome greeting for a brand new user named "${userName || "there"}" who just joined "NBA's YouTube Shorts Automation" platform. Make them feel excited about automating their YouTube Shorts. Keep it to 1-2 sentences, be energetic and encouraging. Don't use emojis.`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are a friendly, energetic assistant for a YouTube Shorts automation platform. Keep greetings concise, warm, and motivating. Never use emojis." },
+          { role: "user", content: prompt },
+        ],
+        max_tokens: 100,
+      });
+
+      const greeting = response.choices[0]?.message?.content || (isReturning
+        ? `Welcome back, ${userName || "there"}! Ready to create more amazing Shorts?`
+        : `Welcome to NBA's YouTube Shorts Automation, ${userName || "there"}! Let's start creating viral content.`);
+
+      res.json({ greeting });
+    } catch (error: any) {
+      console.error("Greeting AI error:", error);
+      const fallback = isReturning
+        ? `Welcome back, ${userName || "there"}! Great to see you again.`
+        : `Welcome to NBA's YouTube Shorts Automation, ${userName || "there"}! Let's get started.`;
+      res.json({ greeting: fallback });
+    }
+  });
+
   // Dashboard stats
   app.get("/api/stats", async (_req, res) => {
     const shorts = await storage.getShorts();
