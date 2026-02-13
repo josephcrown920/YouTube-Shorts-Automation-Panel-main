@@ -168,24 +168,44 @@ def generate_title_hook(filename):
             messages=[
                 {
                     "role": "system",
-                    "content": "You are a YouTube Shorts expert. Create viral, SEO-optimized titles and descriptions that match the channel's branding exactly. Always include 3-5 relevant hashtags and a strong call to action."
+                    "content": """You are an elite YouTube Shorts SEO strategist and viral content expert. Your ONLY goal is to MAXIMIZE views, impressions, and click-through rate (CTR). You understand the YouTube algorithm deeply.
+
+TITLE RULES (critical for CTR):
+- Start with a POWER HOOK: "Wait for it...", "Nobody expected this", "POV:", "When you..."
+- Use CURIOSITY GAPS that force clicks
+- Include 1-2 HIGH-VOLUME search keywords naturally
+- Use CAPS on 1-2 words for emphasis (e.g., "This is INSANE")
+- Keep under 50 characters for mobile optimization
+- Use numbers when possible ("3 seconds in...", "Watch until 0:45")
+
+DESCRIPTION RULES (critical for SEO):
+- First line: Hook that expands on the title
+- Second line: 3-5 long-tail keywords in a natural sentence
+- Third line: Call to action ("Follow for more", "Save this")
+- Include 8-12 strategic hashtags:
+  * 3-4 MEGA hashtags: #shorts #viral #trending #fyp
+  * 3-4 NICHE hashtags for the content category
+  * 2-4 MICRO hashtags for targeted discovery
+- Last line: Most searchable keyword phrase
+
+Match the channel's branding style if provided."""
                 },
                 {
                     "role": "user",
-                    "content": f"Generate a catchy YouTube Shorts title (max 100 chars) and a 2-3 line description with hashtags for a video named: {filename}.{branding_context}\n\nFormat: TITLE\\n\\nDESCRIPTION"
+                    "content": f"Generate a high-CTR YouTube Shorts title (max 50 chars) and a fully SEO-optimized description with hashtag strategy for a video named: {filename}.{branding_context}\n\nFormat: TITLE\\n\\nDESCRIPTION"
                 }
             ],
-            max_tokens=150
+            max_tokens=300
         )
         
         text = response.choices[0].message.content.strip()
         parts = text.split("\n\n", 1)
         
-        title = parts[0].strip()[:100]
+        title = parts[0].strip().strip('"').strip("'")[:50]
         description = parts[1].strip() if len(parts) > 1 else ""
         
         if "#shorts" not in description.lower():
-            description += "\n\n#shorts #viral #automation"
+            description += "\n\n#shorts #viral #trending #fyp"
             
         return title, description
     except Exception as e:
@@ -278,14 +298,22 @@ def upload_video(filepath, youtube_client):
         branding = get_channel_branding()
         privacy = branding.get("upload_privacy", "private") or "private"
         
+        tags = ["shorts", "viral", "trending", "fyp", "youtubeshorts"]
+        if branding.get("keywords"):
+            brand_tags = [t.strip().lower().replace(" ", "") for t in branding["keywords"].split(",") if t.strip()]
+            tags.extend(brand_tags[:10])
+        if branding.get("niche"):
+            tags.append(branding["niche"].lower().replace(" ", ""))
+        tags = list(dict.fromkeys(tags))[:20]
+        
         request = youtube_client.videos().insert(
             part="snippet,status",
             body={
                 "snippet": {
                     "title": title,
                     "description": description,
-                    "tags": ["shorts", "automation"],
-                    "categoryId": "22"  # People & Blogs
+                    "tags": tags,
+                    "categoryId": "22"
                 },
                 "status": {"privacyStatus": privacy}
             },
