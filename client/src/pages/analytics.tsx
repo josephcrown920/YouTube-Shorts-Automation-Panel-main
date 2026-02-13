@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
-import { Eye, TrendingUp, Video, BarChart3, ExternalLink, RefreshCw } from "lucide-react";
+import { Eye, TrendingUp, Video, BarChart3, ExternalLink, RefreshCw, Download } from "lucide-react";
 
 interface AnalyticsData {
   totalViews: number;
@@ -127,11 +127,39 @@ export default function AnalyticsPage() {
       )}
 
       <Card className="bg-[#1a1a1a] border-[#333]">
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
           <CardTitle className="text-white flex items-center gap-2">
             <Video className="w-5 h-5 text-red-500" />
             Recent Uploads
           </CardTitle>
+          {analytics?.recentUploads && analytics.recentUploads.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-[#333] text-white"
+              data-testid="button-export-csv"
+              onClick={() => {
+                const rows = analytics.recentUploads.map(v => [
+                  v.title || v.filename,
+                  v.youtubeId || "",
+                  String(v.views || 0),
+                  v.uploadTime ? new Date(v.uploadTime).toLocaleDateString() : "",
+                ]);
+                const header = "Title,YouTube ID,Views,Upload Date";
+                const csv = [header, ...rows.map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(","))].join("\n");
+                const blob = new Blob([csv], { type: "text/csv" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "shorts_performance.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Export CSV
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {analytics?.recentUploads && analytics.recentUploads.length > 0 ? (
