@@ -13,6 +13,7 @@ import LandingPage from "@/pages/landing";
 import SubscribePage from "@/pages/subscribe";
 import AdminPage from "@/pages/admin";
 import ContactPage from "@/pages/contact";
+import PrivacyPage from "@/pages/privacy";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AIAssistant } from "@/components/ai-assistant";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -31,6 +32,7 @@ function Router() {
       <Route path="/analytics" component={AnalyticsPage} />
       <Route path="/admin" component={AdminPage} />
       <Route path="/contact" component={ContactPage} />
+      <Route path="/privacy" component={PrivacyPage} />
       <Route component={NotFound} />
     </Switch>
   );
