@@ -62,48 +62,29 @@ else:
 
 # --- YOUTUBE AUTH ---
 def youtube_authenticate():
-    """Authenticate with YouTube API using OAuth2 with manual code entry fallback"""
+    """Authenticate with YouTube API using OAuth2"""
     creds = None
     
-    # Load existing token if available
     if TOKEN_FILE.exists():
-        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        try:
+            creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        except Exception as e:
+            print(f"Warning: Could not load token file: {e}", flush=True)
+            creds = None
     
-    # Create new credentials if needed
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
+            try:
+                creds.refresh(Request())
+            except Exception as e:
+                print(f"Token refresh failed: {e}", flush=True)
+                print("Deleting expired token - please re-authenticate via YouTube Connect page", flush=True)
+                if TOKEN_FILE.exists():
+                    os.remove(TOKEN_FILE)
+                raise ValueError("YouTube token expired. Please reconnect via the YouTube Connect page in the app.")
         else:
-            # Replit friendly: Use GOOGLE_CREDENTIALS_JSON from environment
-            secret_data = os.environ.get('GOOGLE_CREDENTIALS_JSON')
-            if not secret_data:
-                raise ValueError("GOOGLE_CREDENTIALS_JSON environment variable not set.")
-                
-            flow = google_auth_oauthlib.flow.InstalledAppFlow.from_client_config(
-                json.loads(secret_data), SCOPES)
-            
-            # Use console-based OAuth for Replit (no local server)
-            flow.redirect_uri = 'urn:ietf:wg:oauth:2.0:oob'
-            auth_url, _ = flow.authorization_url(prompt='consent', access_type='offline')
-            
-            print("\n" + "="*60, flush=True)
-            print("YOUTUBE AUTHENTICATION REQUIRED", flush=True)
-            print("="*60, flush=True)
-            print(f"\n1. Open this URL in your browser:\n", flush=True)
-            print(f"{auth_url}\n", flush=True)
-            print("2. Sign in with your YouTube account", flush=True)
-            print("3. Click 'Allow' to authorize video uploads", flush=True)
-            print("4. Copy the authorization code shown", flush=True)
-            print("5. Paste the code here and press Enter", flush=True)
-            print("="*60 + "\n", flush=True)
-            
-            code = input("Enter Authorization Code: ").strip()
-            if not code:
-                raise ValueError("No authorization code provided")
-            flow.fetch_token(code=code)
-            creds = flow.credentials
+            raise ValueError("No valid YouTube token found. Please connect your YouTube account via the YouTube Connect page in the app.")
         
-        # Save the token for the next run
         with open(TOKEN_FILE, 'w') as token:
             token.write(creds.to_json())
     
@@ -376,11 +357,14 @@ class NewVideoHandler(FileSystemEventHandler):
             if not processed_path:
                 return
             
+            if not self.youtube_client:
+                print(f"Video processed but skipping upload - YouTube not connected", flush=True)
+                return
+            
             youtube_id, title = upload_video(processed_path, self.youtube_client)
             if not youtube_id:
                 return
             
-            # Update CSV
             new_row = {
                 "filename": Path(filepath).name,
                 "youtube_id": youtube_id,
@@ -393,7 +377,7 @@ class NewVideoHandler(FileSystemEventHandler):
             df.loc[len(df)] = new_row
             df.to_csv(CSV_FILE, index=False)
             
-            print(f"Successfully uploaded: {title}")
+            print(f"Successfully uploaded: {title}", flush=True)
         
         except Exception as e:
             print(f"Error processing {filepath}: {e}")
@@ -415,59 +399,69 @@ class NewVideoHandler(FileSystemEventHandler):
 # --- MAIN RUN ---
 def run_automation():
     """Start the YouTube Shorts automation by Nba Josh"""
-    print("=" * 60)
-    print("YouTube Shorts Automation by Nba Josh")
-    print("=" * 60)
-    print(f"Monitoring folder: {VIDEO_FOLDER}")
-    print(f"Output folder: {PROCESSED_FOLDER}")
-    print(f"Metadata: {CSV_FILE}")
-    print("\nDrop MP4 videos into the Raw_Videos folder to begin automation.")
-    print("Press Ctrl+C to stop.")
-    print("=" * 60)
+    print("=" * 60, flush=True)
+    print("YouTube Shorts Automation by Nba Josh", flush=True)
+    print("=" * 60, flush=True)
+    print(f"Monitoring folder: {VIDEO_FOLDER}", flush=True)
+    print(f"Output folder: {PROCESSED_FOLDER}", flush=True)
+    print(f"Metadata: {CSV_FILE}", flush=True)
+    print("", flush=True)
     
+    youtube_client = None
     try:
-        # Authenticate with YouTube
         youtube_client = youtube_authenticate()
-        print("✓ YouTube API authenticated")
+        print("YouTube API authenticated successfully", flush=True)
     except Exception as e:
-        print(f"✗ Failed to authenticate with YouTube: {e}")
-        print("Please ensure GOOGLE_CREDENTIALS_JSON environment variable is set")
-        return
+        print(f"YouTube auth warning: {e}", flush=True)
+        print("Engine will keep running but cannot upload videos.", flush=True)
+        print("Go to YouTube Connect page to reconnect your account.", flush=True)
     
-    # Start file system watcher
+    print("", flush=True)
+    print("Monitoring for new videos... Drop MP4 files into Raw_Videos folder.", flush=True)
+    print("=" * 60, flush=True)
+    
     event_handler = NewVideoHandler(youtube_client)
     
-    # Process existing files first
-    print("Checking for existing videos...")
+    print("Checking for existing videos...", flush=True)
+    existing_count = 0
     for file in os.listdir(VIDEO_FOLDER):
         full_path = str(VIDEO_FOLDER / file)
-        event_handler.process_file(full_path)
+        if os.path.isfile(full_path):
+            existing_count += 1
+            event_handler.process_file(full_path)
+    print(f"Found {existing_count} existing files in Raw_Videos", flush=True)
 
     observer = Observer()
     observer.schedule(event_handler, str(VIDEO_FOLDER), recursive=False)
     observer.start()
+    print("File watcher started - engine is running", flush=True)
     
     try:
         while True:
-            # Periodically update stats for all videos in CSV
-            if not df.empty:
-                print("\nUpdating video statistics...")
-                for index, row in df.iterrows():
-                    yid = row['youtube_id']
-                    v, l, c = get_video_stats(yid, youtube_client)
-                    df.at[index, 'views'] = v
-                    df.at[index, 'likes'] = l
-                    df.at[index, 'comments'] = c
-                df.to_csv(CSV_FILE, index=False)
-                print("✓ Statistics updated")
+            if youtube_client and not df.empty:
+                try:
+                    print("Updating video statistics...", flush=True)
+                    for index, row in df.iterrows():
+                        yid = row['youtube_id']
+                        v, l, c = get_video_stats(yid, youtube_client)
+                        df.at[index, 'views'] = v
+                        df.at[index, 'likes'] = l
+                        df.at[index, 'comments'] = c
+                    df.to_csv(CSV_FILE, index=False)
+                    print("Statistics updated", flush=True)
+                except Exception as e:
+                    print(f"Stats update error: {e}", flush=True)
 
-            time.sleep(3600)  # Check every hour
+            time.sleep(3600)
     except KeyboardInterrupt:
-        print("\n\nShutting down...")
+        print("Shutting down...", flush=True)
+        observer.stop()
+    except Exception as e:
+        print(f"Engine error: {e}", flush=True)
         observer.stop()
     
     observer.join()
-    print("Automation stopped.")
+    print("Automation stopped.", flush=True)
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ waitForPort = 5000
 
 [userenv.shared]
 GOOGLE_CREDENTIALS_JSON = "{\"installed\":{\"client_id\":\"1016812368208-ugo32aiifi36mkdjs6nmbmk717b9qbai.apps.googleusercontent.com\",\"project_id\":\"ytshorts-automation-engine\",\"auth_uri\":\"https://accounts.google.com/o/oauth2/auth\",\"token_uri\":\"https://oauth2.googleapis.com/token\",\"auth_provider_x509_cert_url\":\"https://www.googleapis.com/oauth2/v1/certs\",\"client_secret\":\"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\",\"redirect_uris\":[\"http://localhost\"]}}"
-ADMIN_EMAILS = "josephcrown920@gmail.com,outthemudrecordsltd@gmail.com,josephpaxful@gmail.com"
+ADMIN_EMAILS = "josephcrown920@gmail.com,outthemudrecordsltd@gmail.com,josephpaxful@gmail.com,josephluckycrown@gmail.com"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0", "javascript_log_in_with_replit:2.0.0"]
