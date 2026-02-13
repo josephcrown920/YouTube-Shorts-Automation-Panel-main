@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { registerStripeRoutes } from "./stripe";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
@@ -33,6 +34,7 @@ const upload = multer({
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   await setupAuth(app);
   registerAuthRoutes(app);
+  registerStripeRoutes(app);
   // Mobile Upload Endpoint
   app.post("/api/upload", upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {

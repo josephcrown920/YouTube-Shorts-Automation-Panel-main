@@ -11,7 +11,7 @@ export default function LandingPage() {
             <div className="bg-primary p-1.5 rounded-md">
               <Youtube className="w-4 h-4 text-primary-foreground" />
             </div>
-            <span className="font-bold tracking-tight text-sm" data-testid="text-brand">OTM Automation Pro</span>
+            <span className="font-bold tracking-tight text-sm" data-testid="text-brand">NBA Josh's YouTube Shorts Automation Pro</span>
           </div>
           <a href="/api/login">
             <Button data-testid="button-login-nav">Sign In</Button>
@@ -84,7 +84,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="py-6 text-center text-xs text-muted-foreground border-t border-border">
-        NBA JOSH | OUT THE MUD RECORDS LTD
+        NBA JOSH | YouTube Shorts Automation Pro
       </footer>
     </div>
   );

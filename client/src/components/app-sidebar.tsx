@@ -10,11 +10,13 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { useSubscription } from "@/hooks/use-subscription";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 const menuItems = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
@@ -30,6 +32,7 @@ const secondaryItems = [
 export function AppSidebar() {
   const [location] = useLocation();
   const { user } = useAuth();
+  const { isAdmin } = useSubscription();
 
   const displayName = user?.firstName
     ? `${user.firstName}${user.lastName ? ` ${user.lastName}` : ""}`
@@ -46,7 +49,7 @@ export function AppSidebar() {
           <div className="bg-primary p-1.5 rounded-md">
             <Youtube className="w-5 h-5 text-primary-foreground" />
           </div>
-          <span className="font-bold tracking-tight">OTM PRO</span>
+          <span className="font-bold tracking-tight text-sm">NBA Josh's Shorts Pro</span>
         </div>
       </SidebarHeader>
       <SidebarContent>
@@ -74,7 +77,7 @@ export function AppSidebar() {
             <SidebarMenu>
               {secondaryItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
+                  <SidebarMenuButton asChild isActive={location === item.url}>
                     <Link href={item.url} className="flex items-center gap-3 px-4 py-2">
                       <item.icon className="w-5 h-5" />
                       <span className="font-medium">{item.title}</span>
@@ -82,6 +85,16 @@ export function AppSidebar() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              {isAdmin && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={location === "/admin"}>
+                    <Link href="/admin" className="flex items-center gap-3 px-4 py-2">
+                      <Crown className="w-5 h-5" />
+                      <span className="font-medium">Admin</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -93,7 +106,10 @@ export function AppSidebar() {
             <AvatarFallback className="text-xs">{initials}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate" data-testid="text-username">{displayName}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-medium truncate" data-testid="text-username">{displayName}</p>
+              {isAdmin && <Badge variant="default" className="text-[10px] px-1.5 py-0">Admin</Badge>}
+            </div>
             {user?.email && (
               <p className="text-xs text-muted-foreground truncate">{user.email}</p>
             )}
