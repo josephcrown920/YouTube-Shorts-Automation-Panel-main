@@ -9,8 +9,11 @@ import AutomationPage from "@/pages/automation";
 import SettingsPage from "@/pages/settings";
 import YouTubeConnectPage from "@/pages/youtube-connect";
 import AnalyticsPage from "@/pages/analytics";
+import LandingPage from "@/pages/landing";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
+import { useAuth } from "@/hooks/use-auth";
+import { Loader2 } from "lucide-react";
 
 function Router() {
   return (
@@ -25,23 +28,47 @@ function Router() {
   );
 }
 
-export default function App() {
+function AuthenticatedApp() {
   const style = {
     "--sidebar-width": "260px",
     "--sidebar-width-icon": "4rem",
   };
 
   return (
+    <SidebarProvider style={style as React.CSSProperties}>
+      <div className="flex h-screen w-full bg-background overflow-hidden">
+        <AppSidebar />
+        <main className="flex-1 overflow-y-auto">
+          <Router />
+        </main>
+      </div>
+    </SidebarProvider>
+  );
+}
+
+function AppContent() {
+  const { isLoading, isAuthenticated } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LandingPage />;
+  }
+
+  return <AuthenticatedApp />;
+}
+
+export default function App() {
+  return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <SidebarProvider style={style as React.CSSProperties}>
-          <div className="flex h-screen w-full bg-[#0f0f0f] overflow-hidden">
-            <AppSidebar />
-            <main className="flex-1 overflow-y-auto">
-              <Router />
-            </main>
-          </div>
-        </SidebarProvider>
+        <AppContent />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

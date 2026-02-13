@@ -1,110 +1,59 @@
-import { Short, InsertShort, User, InsertUser, SchedulerSettings } from "@shared/schema";
+import { Short, InsertShort, SchedulerSettings } from "@shared/schema";
+import { shorts, schedulerSettings } from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
-  // Users
-  getUser(id: number): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
-
-  // Shorts
   getShorts(): Promise<Short[]>;
   getShort(id: number): Promise<Short | undefined>;
   createShort(short: InsertShort): Promise<Short>;
   updateShortStatus(id: number, status: string, youtubeId?: string): Promise<Short>;
-
-  // Scheduler
   getSchedulerSettings(): Promise<SchedulerSettings | null>;
   updateSchedulerSettings(settings: Partial<SchedulerSettings>): Promise<SchedulerSettings>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<number, User>;
-  private shorts: Map<number, Short>;
-  private schedulerSettings: SchedulerSettings | null;
-  private currentIds: { [key: string]: number };
-
-  constructor() {
-    this.users = new Map();
-    this.shorts = new Map();
-    this.schedulerSettings = null;
-    this.currentIds = { users: 1, shorts: 1 };
-    this.seed();
-  }
-
-  private seed() {
-    this.createShort({
-      filename: "sample_performance.mp4",
-      title: "OTM Records - NBA Josh Live",
-      description: "Behind the scenes of the latest hit production.",
-      status: "uploaded",
-      youtubeId: "dQw4w9WgXcQ",
-      views: 1250,
-    });
-  }
-
-  async getUser(id: number): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find((u) => u.username === username);
-  }
-
-  async createUser(user: InsertUser): Promise<User> {
-    const id = this.currentIds.users++;
-    const newUser = { ...user, id };
-    this.users.set(id, newUser);
-    return newUser;
-  }
-
+export class DatabaseStorage implements IStorage {
   async getShorts(): Promise<Short[]> {
-    return Array.from(this.shorts.values());
+    return await db.select().from(shorts);
   }
 
   async getShort(id: number): Promise<Short | undefined> {
-    return this.shorts.get(id);
+    const [short] = await db.select().from(shorts).where(eq(shorts.id, id));
+    return short || undefined;
   }
 
   async createShort(short: InsertShort): Promise<Short> {
-    const id = this.currentIds.shorts++;
-    const newShort = { 
-      ...short, 
-      id, 
-      views: short.views ?? 0, 
-      uploadTime: new Date(),
-      status: short.status ?? "pending"
-    };
-    this.shorts.set(id, newShort as Short);
-    return newShort as Short;
+    const [newShort] = await db.insert(shorts).values(short).returning();
+    return newShort;
   }
 
   async updateShortStatus(id: number, status: string, youtubeId?: string): Promise<Short> {
-    const short = this.shorts.get(id);
-    if (!short) throw new Error("Short not found");
-    const updated = { ...short, status, youtubeId: youtubeId ?? short.youtubeId };
-    this.shorts.set(id, updated);
+    const updateData: any = { status };
+    if (youtubeId) updateData.youtubeId = youtubeId;
+    const [updated] = await db.update(shorts).set(updateData).where(eq(shorts.id, id)).returning();
+    if (!updated) throw new Error("Short not found");
     return updated;
   }
 
   async getSchedulerSettings(): Promise<SchedulerSettings | null> {
-    return this.schedulerSettings;
+    const [settings] = await db.select().from(schedulerSettings).limit(1);
+    return settings || null;
   }
 
   async updateSchedulerSettings(settings: Partial<SchedulerSettings>): Promise<SchedulerSettings> {
-    if (!this.schedulerSettings) {
-      this.schedulerSettings = {
-        id: 1,
+    const existing = await this.getSchedulerSettings();
+    if (!existing) {
+      const [created] = await db.insert(schedulerSettings).values({
         postsPerDay: settings.postsPerDay ?? 3,
         postTimeHour: settings.postTimeHour ?? 12,
         cooldownDays: settings.cooldownDays ?? 30,
         isEnabled: settings.isEnabled ?? false,
-        lastRunAt: null
-      };
-    } else {
-      this.schedulerSettings = { ...this.schedulerSettings, ...settings };
+      }).returning();
+      return created;
     }
-    return this.schedulerSettings;
+    const [updated] = await db.update(schedulerSettings).set(settings).where(eq(schedulerSettings.id, existing.id)).returning();
+    return updated;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
