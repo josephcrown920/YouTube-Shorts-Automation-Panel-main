@@ -1,7 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Youtube, Zap, Check, Loader2, Clock, Timer } from "lucide-react";
+import { Youtube, Zap, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2 } from "lucide-react";
 import { useState, useEffect } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { createCheckout, startTrial, useSubscription } from "@/hooks/use-subscription";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -41,6 +43,120 @@ function TrialCountdown({ endsAt }: { endsAt: string }) {
       </div>
       <p className="text-muted-foreground text-xs mt-2">Time remaining to test the app</p>
     </div>
+  );
+}
+
+const CRYPTO_WALLET = "0x6e5aac1641aa495d3cd2508f0704bcc70986e47b";
+
+function CryptoPaymentCard() {
+  const [copied, setCopied] = useState(false);
+  const [txHash, setTxHash] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const { toast } = useToast();
+
+  const copyAddress = () => {
+    navigator.clipboard.writeText(CRYPTO_WALLET);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const submitPayment = async () => {
+    if (!txHash.trim()) {
+      toast({ title: "Enter your transaction hash", variant: "destructive" });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/subscription/crypto-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ txHash: txHash.trim() }),
+      });
+      if (res.ok) {
+        setSubmitted(true);
+        toast({ title: "Payment submitted!", description: "We'll verify and activate your account shortly." });
+      } else {
+        toast({ title: "Failed to submit", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Something went wrong", variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <Card>
+        <CardContent className="pt-6 text-center">
+          <CheckCircle2 className="w-10 h-10 text-green-500 mx-auto mb-3" />
+          <h3 className="font-bold text-lg mb-1">Payment Submitted</h3>
+          <p className="text-muted-foreground text-sm">
+            Your crypto payment is being verified. Your account will be activated once confirmed.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader className="text-center pb-2">
+        <CardTitle className="text-lg flex items-center justify-center gap-2">
+          <Wallet className="w-5 h-5" />
+          Pay with Crypto
+        </CardTitle>
+        <p className="text-muted-foreground text-xs mt-1">Send $5 in USDC to the address below</p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label className="text-xs text-muted-foreground">USDC Wallet Address (ERC-20)</Label>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 text-xs bg-muted p-2.5 rounded-md break-all select-all" data-testid="text-crypto-address">
+              {CRYPTO_WALLET}
+            </code>
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={copyAddress}
+              data-testid="button-copy-address"
+            >
+              {copied ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="txHash" className="text-xs text-muted-foreground">Transaction Hash (after sending)</Label>
+          <Input
+            id="txHash"
+            placeholder="0x..."
+            value={txHash}
+            onChange={(e) => setTxHash(e.target.value)}
+            data-testid="input-tx-hash"
+          />
+        </div>
+
+        <Button
+          className="w-full"
+          onClick={submitPayment}
+          disabled={submitting || !txHash.trim()}
+          data-testid="button-submit-crypto"
+        >
+          {submitting ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <Wallet className="w-4 h-4 mr-2" />
+          )}
+          {submitting ? "Submitting..." : "Submit Payment"}
+        </Button>
+
+        <p className="text-center text-muted-foreground text-[10px]">
+          Send exactly $5 USDC on Ethereum network. Your subscription will be activated after verification.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -177,6 +293,8 @@ export default function SubscribePage() {
             </Button>
           </CardContent>
         </Card>
+
+        <CryptoPaymentCard />
 
         <div className="text-center">
           <a href="/api/logout" className="text-xs text-muted-foreground hover:underline">

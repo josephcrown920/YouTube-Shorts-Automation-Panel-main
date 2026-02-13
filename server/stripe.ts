@@ -214,6 +214,47 @@ export function registerStripeRoutes(app: Express) {
     res.json({ received: true });
   });
 
+  app.post("/api/subscription/crypto-payment", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { txHash } = req.body;
+      if (!txHash) return res.status(400).json({ message: "Transaction hash is required" });
+
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      console.log(`[Crypto Payment] User: ${user.email || userId} | TX: ${txHash}`);
+
+      await db.update(users).set({
+        subscriptionStatus: "pending_crypto",
+      }).where(eq(users.id, userId));
+
+      res.json({ success: true, message: "Payment submitted for verification" });
+    } catch (error) {
+      console.error("Crypto payment error:", error);
+      res.status(500).json({ message: "Failed to submit payment" });
+    }
+  });
+
+  app.post("/api/admin/activate-user", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const adminId = req.user.claims.sub;
+      const [adminUser] = await db.select().from(users).where(eq(users.id, adminId));
+      if (!adminUser || !isAdmin(adminUser.email)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
+      const { userId } = req.body;
+      if (!userId) return res.status(400).json({ message: "User ID required" });
+
+      await db.update(users).set({ subscriptionStatus: "active" }).where(eq(users.id, userId));
+      res.json({ success: true, message: "User activated" });
+    } catch (error) {
+      console.error("Activate user error:", error);
+      res.status(500).json({ message: "Failed to activate user" });
+    }
+  });
+
   app.get("/api/admin/users", isAuthenticated, async (req: any, res: Response) => {
     try {
       const userId = req.user.claims.sub;
