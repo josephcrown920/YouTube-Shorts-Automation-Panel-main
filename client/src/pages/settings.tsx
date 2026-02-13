@@ -28,7 +28,7 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<SchedulerSettings>({
     postsPerDay: 6,
     postTimeHour: 12,
-    intervalMinutes: 60,
+    intervalMinutes: 20,
     cooldownDays: 30,
     isEnabled: false
   });
