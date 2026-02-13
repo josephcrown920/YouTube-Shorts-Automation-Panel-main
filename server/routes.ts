@@ -1,22 +1,20 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
 import { spawn, ChildProcess } from "child_process";
 
-// Track automation process
 let automationProcess: ChildProcess | null = null;
 let automationStatus: "stopped" | "running" | "error" = "stopped";
 let automationLogs: string[] = [];
 
-// Extend Express Request to include multer's file
 interface MulterRequest extends Request {
   file?: Express.Multer.File;
 }
 
-// Configure multer for file uploads
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_req: Request, _file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
@@ -33,6 +31,8 @@ const upload = multer({
 });
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+  await setupAuth(app);
+  registerAuthRoutes(app);
   // Mobile Upload Endpoint
   app.post("/api/upload", upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
