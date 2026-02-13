@@ -122,7 +122,7 @@ export default function AutomationPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-black uppercase tracking-tighter mb-1" data-testid="text-page-title">Automation Queue</h1>
-          <p className="text-muted-foreground text-sm">NBA Josh's YouTube Shorts Automation Pro</p>
+          <p className="text-muted-foreground text-sm">NBA's YouTube Shorts Automation</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <div className="relative group">

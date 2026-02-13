@@ -12,9 +12,9 @@ export default function Home() {
             <div className="bg-primary p-2 rounded-md">
               <Youtube className="w-6 h-6 text-primary-foreground" />
             </div>
-            <h1 className="text-xl font-bold tracking-tight">NBA Josh's YouTube Shorts Automation Pro</h1>
+            <h1 className="text-xl font-bold tracking-tight">NBA's YouTube Shorts Automation</h1>
           </div>
-          <div className="text-xs text-muted-foreground font-mono">NBA JOSH | YouTube Shorts Automation Pro</div>
+          <div className="text-xs text-muted-foreground font-mono">NBA's YouTube Shorts Automation</div>
         </div>
 
         <div className="mb-12">
@@ -103,7 +103,7 @@ export default function Home() {
           </div>
           <div>
             <h4 className="font-bold text-sm">Mobile Automation Link</h4>
-            <p className="text-muted-foreground text-xs">Use the built-in iOS/Android shortcut to share videos directly to NBA Josh's Shorts Automation Pro.</p>
+            <p className="text-muted-foreground text-xs">Use the built-in iOS/Android shortcut to share videos directly to NBA's YouTube Shorts Automation.</p>
           </div>
         </div>
 

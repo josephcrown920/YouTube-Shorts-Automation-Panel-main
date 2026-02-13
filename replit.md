@@ -1,8 +1,8 @@
-# YouTube Shorts Automation by Nba Josh
+# NBA's YouTube Shorts Automation
 
 ## Overview
 
-This is a premium automation system built by Nba Josh for converting videos into viral YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI, and automatically uploads to YouTube using Google APIs.
+This is a SaaS automation platform branded as "NBA's YouTube Shorts Automation" for converting videos into viral YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI, and automatically uploads to YouTube using Google APIs. Features include $5/month subscription (Stripe), 30-minute free trial for new users with countdown timer, AI assistant chatbot, Contact Us page, admin dashboard, and Replit Auth.
 
 ## User Preferences
 

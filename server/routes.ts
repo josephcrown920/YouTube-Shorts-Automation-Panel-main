@@ -223,6 +223,72 @@ Respond in this exact JSON format:
     }
   });
 
+  app.post("/api/contact", isAuthenticated, async (req: any, res: Response) => {
+    const { subject, message } = req.body;
+    if (!subject || !message) {
+      return res.status(400).json({ message: "Subject and message are required" });
+    }
+    const userId = req.user.claims.sub;
+    const [user] = await (await import("./db")).db.select().from((await import("@shared/schema")).users).where((await import("drizzle-orm")).eq((await import("@shared/schema")).users.id, userId));
+    console.log(`[Contact] From: ${user?.email || userId} | Subject: ${subject} | Message: ${message}`);
+    res.json({ success: true });
+  });
+
+  app.post("/api/ai/chat", async (req, res) => {
+    const { message, history } = req.body;
+    if (!message) return res.status(400).json({ message: "Message is required" });
+
+    try {
+      const OpenAI = (await import("openai")).default;
+      const openai = new OpenAI();
+
+      const systemPrompt = `You are the AI assistant for "NBA's YouTube Shorts Automation" - a SaaS platform that helps users automate YouTube Shorts uploads with AI-generated titles, descriptions, and scheduling.
+
+Your role:
+- Help users understand how to use the platform
+- Answer questions about features: video uploading, AI captions, scheduling, analytics, subscription plans
+- Provide moderation and content guidance for YouTube Shorts
+- Troubleshoot common issues
+- Be friendly, concise, and helpful
+- Keep answers short (2-4 sentences max unless they need detailed steps)
+
+Key platform features:
+- Upload videos to Raw_Videos folder for automatic processing
+- AI generates SEO-optimized titles and descriptions
+- Videos are trimmed to 60 seconds for Shorts format
+- Scheduling system with cooldown management
+- Video Vault for storing and rotating content
+- YouTube Analytics dashboard
+- $5/month subscription with 30-minute free trial
+- Contact support via the Contact Us page
+
+If users ask about something unrelated to the platform, politely redirect them to platform-related topics.`;
+
+      const chatHistory = (history || []).slice(-10).map((m: { role: string; content: string }) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      }));
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...chatHistory,
+          { role: "user", content: message },
+        ],
+        max_tokens: 300,
+      });
+
+      const reply = response.choices[0]?.message?.content || "I'm not sure how to help with that. Could you rephrase?";
+      res.json({ reply });
+    } catch (error: any) {
+      console.error("AI chat error:", error);
+      res.json({
+        reply: "I'm having trouble connecting right now. You can reach us directly via the Contact Us page or email josephcrown920@gmail.com."
+      });
+    }
+  });
+
   // Dashboard stats
   app.get("/api/stats", async (_req, res) => {
     const shorts = await storage.getShorts();

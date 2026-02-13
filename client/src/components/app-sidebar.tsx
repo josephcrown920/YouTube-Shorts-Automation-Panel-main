@@ -10,7 +10,7 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown } from "lucide-react";
+import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown, Mail } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -27,6 +27,7 @@ const menuItems = [
 
 const secondaryItems = [
   { title: "Settings", icon: Settings, url: "/settings" },
+  { title: "Contact Us", icon: Mail, url: "/contact" },
 ];
 
 export function AppSidebar() {
@@ -49,7 +50,7 @@ export function AppSidebar() {
           <div className="bg-primary p-1.5 rounded-md">
             <Youtube className="w-5 h-5 text-primary-foreground" />
           </div>
-          <span className="font-bold tracking-tight text-sm">NBA Josh's Shorts Pro</span>
+          <span className="font-bold tracking-tight text-sm">NBA's Shorts Automation</span>
         </div>
       </SidebarHeader>
       <SidebarContent>
