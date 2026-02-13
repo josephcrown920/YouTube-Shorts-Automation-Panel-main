@@ -2,7 +2,13 @@
 
 ## Overview
 
-This is a SaaS automation platform branded as "NBA's YouTube Shorts Automation" for converting videos into viral YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI, and automatically uploads to YouTube using Google APIs. Features include $5/month subscription (Stripe), 30-minute free trial for new users with countdown timer, AI assistant chatbot, Contact Us page, admin dashboard, and Replit Auth.
+This is a SaaS automation platform branded as "NBA's YouTube Shorts Automation" for converting videos into viral YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI (trained to match channel branding), and automatically uploads to YouTube using Google APIs. Features include $5/month subscription (crypto USDC/USDT + Nigerian bank transfer), 30-minute free trial for new users with countdown timer, AI assistant chatbot, Channel Branding settings, Contact Us page, Privacy Policy, admin dashboard, and Replit Auth.
+
+### Channel Branding
+- Users can configure channel name, niche, tone, target audience, keywords, and sample titles
+- AI prompts (both server-side preview and Python automation) incorporate branding context
+- Upload privacy defaults to "private" (configurable to unlisted/public in branding settings)
+- Branding data stored in `channel_branding` table (singleton row)
 
 ## User Preferences
 

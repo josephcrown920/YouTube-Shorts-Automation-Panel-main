@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerStripeRoutes } from "./stripe";
 import { db } from "./db";
-import { users, videoVault, schedulerSettings } from "@shared/schema";
+import { users, videoVault, schedulerSettings, channelBranding } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
@@ -126,7 +126,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  // Preview AI-generated caption (demo)
   app.post("/api/ai/preview", async (req, res) => {
     const { filename } = req.body;
     const videoName = filename || "sample_video.mp4";
@@ -135,15 +134,33 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const OpenAI = (await import("openai")).default;
       const openai = new OpenAI();
       
+      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const branding = brandingRows[0];
+      
+      let brandingContext = "";
+      if (branding) {
+        const parts = [];
+        if (branding.channelName) parts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) parts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) parts.push(`Tone: ${branding.tone}`);
+        if (branding.targetAudience) parts.push(`Target audience: ${branding.targetAudience}`);
+        if (branding.keywords) parts.push(`Brand keywords: ${branding.keywords}`);
+        if (branding.sampleTitles) parts.push(`Example titles the channel uses for reference:\n${branding.sampleTitles}`);
+        if (parts.length > 0) {
+          brandingContext = `\n\nChannel Branding (match this style closely):\n${parts.join("\n")}`;
+        }
+      }
+      
       const prompt = `You are a viral YouTube Shorts content creator. Generate an engaging title and description for a YouTube Short video.
 
-The video file is named: "${videoName}"
+The video file is named: "${videoName}"${brandingContext}
 
 Create content that:
-- Uses attention-grabbing hooks
+- Matches the channel's branding, tone, and niche exactly
+- Uses attention-grabbing hooks consistent with the channel's style
 - Is optimized for YouTube Shorts algorithm
-- Appeals to young audiences (18-35)
 - Uses power words that drive engagement
+- Includes relevant hashtags for the channel's niche
 
 Respond in this exact JSON format:
 {
@@ -602,6 +619,39 @@ Format: [{"title":"...","detail":"..."},...]`;
     schedulerProcess.on("close", (code) => {
       res.json({ message: "Scheduler run complete", output, exitCode: code });
     });
+  });
+
+  app.get("/api/branding", async (_req, res) => {
+    try {
+      const rows = await db.select().from(channelBranding).limit(1);
+      if (rows.length === 0) {
+        const [newRow] = await db.insert(channelBranding).values({}).returning();
+        return res.json(newRow);
+      }
+      res.json(rows[0]);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch branding" });
+    }
+  });
+
+  app.put("/api/branding", async (req, res) => {
+    try {
+      const { channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy } = req.body;
+      const rows = await db.select().from(channelBranding).limit(1);
+      if (rows.length === 0) {
+        const [newRow] = await db.insert(channelBranding).values({
+          channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy
+        }).returning();
+        return res.json(newRow);
+      }
+      const [updated] = await db.update(channelBranding)
+        .set({ channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy })
+        .where(eq(channelBranding.id, rows[0].id))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update branding" });
+    }
   });
 
   return httpServer;

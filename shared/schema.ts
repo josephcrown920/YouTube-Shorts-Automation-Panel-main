@@ -34,9 +34,21 @@ export const schedulerSettings = pgTable("scheduler_settings", {
   lastRunAt: timestamp("last_run_at"),
 });
 
+export const channelBranding = pgTable("channel_branding", {
+  id: serial("id").primaryKey(),
+  channelName: text("channel_name").default(""),
+  niche: text("niche").default(""),
+  tone: text("tone").default("energetic"),
+  targetAudience: text("target_audience").default("18-35"),
+  keywords: text("keywords").default(""),
+  sampleTitles: text("sample_titles").default(""),
+  uploadPrivacy: text("upload_privacy").default("private"),
+});
+
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });
 export const insertSchedulerSettingsSchema = createInsertSchema(schedulerSettings).omit({ id: true });
+export const insertChannelBrandingSchema = createInsertSchema(channelBranding).omit({ id: true });
 
 export type Short = typeof shorts.$inferSelect;
 export type InsertShort = z.infer<typeof insertShortSchema>;
@@ -44,3 +56,5 @@ export type VideoVault = typeof videoVault.$inferSelect;
 export type InsertVideoVault = z.infer<typeof insertVideoVaultSchema>;
 export type SchedulerSettings = typeof schedulerSettings.$inferSelect;
 export type InsertSchedulerSettings = z.infer<typeof insertSchedulerSettingsSchema>;
+export type ChannelBranding = typeof channelBranding.$inferSelect;
+export type InsertChannelBranding = z.infer<typeof insertChannelBrandingSchema>;
