@@ -45,6 +45,22 @@ export const channelBranding = pgTable("channel_branding", {
   uploadPrivacy: text("upload_privacy").default("private"),
 });
 
+export const platformConnections = pgTable("platform_connections", {
+  id: serial("id").primaryKey(),
+  platform: text("platform").notNull(),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  expiresAt: timestamp("expires_at"),
+  platformUserId: text("platform_user_id"),
+  platformUsername: text("platform_username"),
+  connected: boolean("connected").default(false),
+  connectedAt: timestamp("connected_at"),
+});
+
+export const insertPlatformConnectionSchema = createInsertSchema(platformConnections).omit({ id: true });
+export type PlatformConnection = typeof platformConnections.$inferSelect;
+export type InsertPlatformConnection = z.infer<typeof insertPlatformConnectionSchema>;
+
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });
 export const insertSchedulerSettingsSchema = createInsertSchema(schedulerSettings).omit({ id: true });
