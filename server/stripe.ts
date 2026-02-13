@@ -12,7 +12,7 @@ function getStripe(): Stripe | null {
 
 const PRICE_AMOUNT = 500;
 const PRICE_CURRENCY = "usd";
-const PLAN_NAME = "NBA Josh's YouTube Shorts Automation Pro";
+const PLAN_NAME = "NBA's YouTube Shorts Automation";
 const TRIAL_DURATION_MS = 30 * 60 * 1000;
 
 function isAdmin(email: string | null | undefined): boolean {

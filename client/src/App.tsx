@@ -12,11 +12,14 @@ import AnalyticsPage from "@/pages/analytics";
 import LandingPage from "@/pages/landing";
 import SubscribePage from "@/pages/subscribe";
 import AdminPage from "@/pages/admin";
+import ContactPage from "@/pages/contact";
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { AIAssistant } from "@/components/ai-assistant";
 import { AppSidebar } from "@/components/app-sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
-import { Loader2 } from "lucide-react";
+import { Loader2, Timer } from "lucide-react";
+import { useState, useEffect } from "react";
 
 function Router() {
   return (
@@ -27,8 +30,39 @@ function Router() {
       <Route path="/youtube" component={YouTubeConnectPage} />
       <Route path="/analytics" component={AnalyticsPage} />
       <Route path="/admin" component={AdminPage} />
+      <Route path="/contact" component={ContactPage} />
       <Route component={NotFound} />
     </Switch>
+  );
+}
+
+function TrialBanner() {
+  const { trialActive, trialEndsAt } = useSubscription();
+  const [remaining, setRemaining] = useState(0);
+
+  useEffect(() => {
+    if (!trialActive || !trialEndsAt) return;
+    const update = () => {
+      const ms = new Date(trialEndsAt).getTime() - Date.now();
+      setRemaining(Math.max(0, ms));
+    };
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [trialActive, trialEndsAt]);
+
+  if (!trialActive || !trialEndsAt) return null;
+
+  const minutes = Math.floor(remaining / 60000);
+  const seconds = Math.floor((remaining % 60000) / 1000);
+
+  return (
+    <div className="bg-primary text-primary-foreground px-4 py-2 flex items-center justify-center gap-3 text-sm" data-testid="trial-banner">
+      <Timer className="w-4 h-4" />
+      <span className="font-medium">Free Trial</span>
+      <span className="font-mono font-bold">{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</span>
+      <span className="hidden sm:inline">remaining</span>
+    </div>
   );
 }
 
@@ -42,9 +76,12 @@ function AuthenticatedApp() {
     <SidebarProvider style={style as React.CSSProperties}>
       <div className="flex h-screen w-full bg-background overflow-hidden">
         <AppSidebar />
-        <main className="flex-1 overflow-y-auto">
-          <Router />
-        </main>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <TrialBanner />
+          <main className="flex-1 overflow-y-auto">
+            <Router />
+          </main>
+        </div>
       </div>
     </SidebarProvider>
   );
@@ -70,7 +107,12 @@ function AppContent() {
     return <SubscribePage />;
   }
 
-  return <AuthenticatedApp />;
+  return (
+    <>
+      <AuthenticatedApp />
+      <AIAssistant />
+    </>
+  );
 }
 
 export default function App() {
