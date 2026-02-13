@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Youtube, Zap, BarChart3, Upload } from "lucide-react";
+import { Youtube, Zap, BarChart3, Upload, Star } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 export default function LandingPage() {
   return (
@@ -43,7 +44,7 @@ export default function LandingPage() {
               </a>
             </div>
             <div className="flex items-center justify-center gap-4 mt-4 text-xs text-muted-foreground">
-              <span>Free to use</span>
+              <span>30-min free trial</span>
               <span className="w-1 h-1 rounded-full bg-muted-foreground/40" />
               <span>Google sign-in</span>
               <span className="w-1 h-1 rounded-full bg-muted-foreground/40" />
@@ -80,11 +81,72 @@ export default function LandingPage() {
               </CardContent>
             </Card>
           </div>
+
+          <div className="mt-16">
+            <h2 className="text-center text-xl font-bold mb-2">What Creators Are Saying</h2>
+            <p className="text-center text-muted-foreground text-sm mb-8">Join hundreds of creators automating their growth</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[
+                {
+                  name: "Marcus J.",
+                  initials: "MJ",
+                  role: "Gaming Creator",
+                  stars: 5,
+                  text: "I went from posting once a week to 3 shorts a day. My channel grew from 200 to 15K subscribers in two months. The AI captions are fire.",
+                },
+                {
+                  name: "Aisha K.",
+                  initials: "AK",
+                  role: "Lifestyle Vlogger",
+                  stars: 5,
+                  text: "This tool literally runs my Shorts channel while I sleep. I just drop videos in the vault, and everything else is handled. Absolute game changer.",
+                },
+                {
+                  name: "David R.",
+                  initials: "DR",
+                  role: "Finance Educator",
+                  stars: 5,
+                  text: "The AI-generated titles and descriptions are surprisingly good. My click-through rate jumped 40% after switching to this platform.",
+                },
+              ].map((t, i) => (
+                <Card key={i} className="hover-elevate" data-testid={`card-testimonial-${i}`}>
+                  <CardContent className="pt-6 space-y-3">
+                    <div className="flex gap-0.5">
+                      {Array.from({ length: t.stars }).map((_, s) => (
+                        <Star key={s} className="w-3.5 h-3.5 fill-primary text-primary" />
+                      ))}
+                    </div>
+                    <p className="text-sm text-muted-foreground leading-relaxed">"{t.text}"</p>
+                    <div className="flex items-center gap-3 pt-1">
+                      <Avatar className="w-8 h-8">
+                        <AvatarFallback className="text-xs font-bold">{t.initials}</AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="text-sm font-medium" data-testid={`text-testimonial-name-${i}`}>{t.name}</p>
+                        <p className="text-xs text-muted-foreground">{t.role}</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-16 text-center pb-8">
+            <h2 className="text-xl font-bold mb-2">Ready to Automate Your Growth?</h2>
+            <p className="text-muted-foreground text-sm mb-6">Start your free 30-minute trial. No credit card required.</p>
+            <a href="/api/login">
+              <Button size="lg" data-testid="button-cta-bottom">Start Free Trial</Button>
+            </a>
+          </div>
         </div>
       </main>
 
       <footer className="py-6 text-center text-xs text-muted-foreground border-t border-border">
-        NBA's YouTube Shorts Automation
+        <div className="flex items-center justify-center gap-4 flex-wrap">
+          <span>NBA's YouTube Shorts Automation</span>
+          <a href="/privacy" className="hover:underline" data-testid="link-privacy-footer">Privacy Policy</a>
+        </div>
       </footer>
     </div>
   );

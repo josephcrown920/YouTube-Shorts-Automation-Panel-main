@@ -3,6 +3,9 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerStripeRoutes } from "./stripe";
+import { db } from "./db";
+import { users, videoVault, schedulerSettings } from "@shared/schema";
+import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
@@ -229,7 +232,7 @@ Respond in this exact JSON format:
       return res.status(400).json({ message: "Subject and message are required" });
     }
     const userId = req.user.claims.sub;
-    const [user] = await (await import("./db")).db.select().from((await import("@shared/schema")).users).where((await import("drizzle-orm")).eq((await import("@shared/schema")).users.id, userId));
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
     console.log(`[Contact] From: ${user?.email || userId} | Subject: ${subject} | Message: ${message}`);
     res.json({ success: true });
   });
@@ -340,9 +343,6 @@ If users ask about something unrelated to the platform, politely redirect them t
       
       // Sync files to database for scheduler tracking
       try {
-        const { db } = await import("./db");
-        const { videoVault } = await import("@shared/schema");
-        
         for (const file of files) {
           await db.insert(videoVault)
             .values({ filename: file.filename, status: "ready" })
@@ -388,8 +388,6 @@ If users ask about something unrelated to the platform, politely redirect them t
   // Scheduler settings - uses database directly for Python scheduler compatibility
   app.get("/api/scheduler/settings", async (_req, res) => {
     try {
-      const { db } = await import("./db");
-      const { schedulerSettings } = await import("@shared/schema");
       const settings = await db.select().from(schedulerSettings).limit(1);
       
       if (settings.length === 0) {
@@ -417,9 +415,6 @@ If users ask about something unrelated to the platform, politely redirect them t
 
   app.post("/api/scheduler/settings", async (req, res) => {
     try {
-      const { db } = await import("./db");
-      const { schedulerSettings } = await import("@shared/schema");
-      const { eq } = await import("drizzle-orm");
       const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
       
       const existing = await db.select().from(schedulerSettings).limit(1);
