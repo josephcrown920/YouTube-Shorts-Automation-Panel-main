@@ -47,6 +47,7 @@ export const channelBranding = pgTable("channel_branding", {
 
 export const platformConnections = pgTable("platform_connections", {
   id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
   platform: text("platform").notNull(),
   accessToken: text("access_token"),
   refreshToken: text("refresh_token"),

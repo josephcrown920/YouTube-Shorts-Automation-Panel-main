@@ -11,6 +11,8 @@ interface SubscriptionStatus {
   trialExpired: boolean;
   trialRemainingMs: number;
   trialStartedAt: string | null;
+  storiesAddon?: boolean;
+  storiesAddonStatus?: string;
 }
 
 export function useSubscription() {
@@ -34,6 +36,8 @@ export function useSubscription() {
     trialExpired: data?.trialExpired ?? false,
     trialRemainingMs: data?.trialRemainingMs ?? 0,
     trialStartedAt: data?.trialStartedAt ?? null,
+    storiesAddon: data?.storiesAddon ?? false,
+    storiesAddonStatus: data?.storiesAddonStatus ?? "inactive",
     isLoading,
   };
 }

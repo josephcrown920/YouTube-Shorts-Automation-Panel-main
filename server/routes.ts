@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerStripeRoutes } from "./stripe";
 import { db } from "./db";
-import { users, videoVault, schedulerSettings, channelBranding } from "@shared/schema";
+import { users, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
@@ -796,6 +796,98 @@ Format: [{"title":"...","detail":"..."},...]`;
       res.json(updated);
     } catch (error) {
       res.status(500).json({ message: "Failed to update branding" });
+    }
+  });
+
+  app.get("/api/platforms", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const connections = await db.select({
+        id: platformConnections.id,
+        platform: platformConnections.platform,
+        platformUsername: platformConnections.platformUsername,
+        connected: platformConnections.connected,
+        connectedAt: platformConnections.connectedAt,
+      }).from(platformConnections).where(eq(platformConnections.userId, userId));
+      res.json(connections);
+    } catch (error) {
+      res.json([]);
+    }
+  });
+
+  app.post("/api/platforms/connect", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      const adminEmails = (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map(e => e.trim());
+      const isOwner = user?.email ? adminEmails.includes(user.email.toLowerCase()) : false;
+      if (!isOwner && user?.storiesAddon !== true && user?.storiesAddonStatus !== "active") {
+        return res.status(403).json({ message: "Stories add-on required" });
+      }
+
+      const { platform, accessToken, platformUsername } = req.body;
+      if (!platform || !accessToken) {
+        return res.status(400).json({ message: "Platform and access token are required" });
+      }
+
+      const validPlatforms = ["instagram", "tiktok", "snapchat", "facebook"];
+      if (!validPlatforms.includes(platform)) {
+        return res.status(400).json({ message: "Invalid platform" });
+      }
+
+      const existing = await db.select().from(platformConnections)
+        .where(eq(platformConnections.userId, userId))
+        .then(rows => rows.filter(r => r.platform === platform));
+
+      if (existing.length > 0) {
+        const [updated] = await db.update(platformConnections)
+          .set({
+            accessToken,
+            platformUsername: platformUsername || null,
+            connected: true,
+            connectedAt: new Date(),
+          })
+          .where(eq(platformConnections.id, existing[0].id))
+          .returning();
+        return res.json({ id: updated.id, platform: updated.platform, platformUsername: updated.platformUsername, connected: updated.connected, connectedAt: updated.connectedAt });
+      }
+
+      const [connection] = await db.insert(platformConnections).values({
+        userId,
+        platform,
+        accessToken,
+        platformUsername: platformUsername || null,
+        connected: true,
+        connectedAt: new Date(),
+      }).returning();
+
+      res.json({ id: connection.id, platform: connection.platform, platformUsername: connection.platformUsername, connected: connection.connected, connectedAt: connection.connectedAt });
+    } catch (error) {
+      console.error("Platform connect error:", error);
+      res.status(500).json({ message: "Failed to connect platform" });
+    }
+  });
+
+  app.post("/api/platforms/disconnect", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { platform } = req.body;
+      if (!platform) return res.status(400).json({ message: "Platform is required" });
+
+      const existing = await db.select().from(platformConnections)
+        .where(eq(platformConnections.userId, userId))
+        .then(rows => rows.filter(r => r.platform === platform));
+
+      if (existing.length > 0) {
+        await db.update(platformConnections)
+          .set({ connected: false, accessToken: null })
+          .where(eq(platformConnections.id, existing[0].id));
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Platform disconnect error:", error);
+      res.status(500).json({ message: "Failed to disconnect platform" });
     }
   });
 
