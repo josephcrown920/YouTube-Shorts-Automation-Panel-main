@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
-import { Eye, TrendingUp, Video, BarChart3, ExternalLink, RefreshCw, Download } from "lucide-react";
+import { Eye, TrendingUp, Video, BarChart3, ExternalLink, RefreshCw, Download, Lightbulb, Loader2 } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
+import { useState } from "react";
 
 interface AnalyticsData {
   totalViews: number;
@@ -17,6 +19,75 @@ interface AnalyticsData {
     views: number | null;
     uploadTime: string | null;
   }[];
+}
+
+interface Tip {
+  title: string;
+  detail: string;
+}
+
+function SuggestionsCard() {
+  const [tips, setTips] = useState<Tip[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/analytics/suggestions");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setTips(data.tips || []);
+      setLoaded(true);
+    },
+  });
+
+  return (
+    <Card className="bg-[#1a1a1a] border-[#333]">
+      <CardHeader className="flex flex-row items-center justify-between gap-4">
+        <CardTitle className="text-white flex items-center gap-2">
+          <Lightbulb className="w-5 h-5 text-yellow-500" />
+          Content Improvement Tips
+        </CardTitle>
+        <Button
+          variant="outline"
+          size="sm"
+          className="border-[#333] text-white"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending}
+          data-testid="button-get-suggestions"
+        >
+          {mutation.isPending ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <Lightbulb className="w-4 h-4 mr-2" />
+          )}
+          {mutation.isPending ? "Analyzing..." : loaded ? "Refresh Tips" : "Get AI Tips"}
+        </Button>
+      </CardHeader>
+      <CardContent>
+        {tips.length > 0 ? (
+          <div className="space-y-3">
+            {tips.map((tip, i) => (
+              <div key={i} className="flex gap-3 p-3 bg-[#0f0f0f] rounded-lg" data-testid={`tip-${i}`}>
+                <div className="bg-yellow-500/10 text-yellow-500 font-bold text-xs w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5">
+                  {i + 1}
+                </div>
+                <div>
+                  <p className="text-white font-medium text-sm">{tip.title}</p>
+                  <p className="text-gray-400 text-xs mt-0.5">{tip.detail}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-8 text-center text-gray-500">
+            <Lightbulb className="w-10 h-10 mx-auto mb-3 opacity-20" />
+            <p className="text-sm">Click "Get AI Tips" to receive personalized content improvement suggestions based on your analytics data.</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function AnalyticsPage() {
@@ -207,6 +278,8 @@ export default function AnalyticsPage() {
           )}
         </CardContent>
       </Card>
+
+      <SuggestionsCard />
 
       {(!analytics?.totalVideos || analytics.totalVideos === 0) && (
         <Card className="bg-[#1a1a1a] border-[#333]">

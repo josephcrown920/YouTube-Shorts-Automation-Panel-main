@@ -449,6 +449,62 @@ If users ask about something unrelated to the platform, politely redirect them t
     }
   });
 
+  app.post("/api/analytics/suggestions", async (_req, res) => {
+    try {
+      const shorts = await storage.getShorts();
+      const uploaded = shorts.filter(s => s.status === "uploaded");
+      const totalViews = uploaded.reduce((sum, s) => sum + (s.views || 0), 0);
+      const totalVideos = uploaded.length;
+      const avgViews = totalVideos > 0 ? Math.round(totalViews / totalVideos) : 0;
+
+      const topVideos = [...uploaded].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 5);
+      const lowVideos = [...uploaded].sort((a, b) => (a.views || 0) - (b.views || 0)).slice(0, 5);
+
+      const OpenAI = (await import("openai")).default;
+      const openai = new OpenAI();
+
+      const prompt = `You are a YouTube Shorts growth strategist. Analyze this channel's performance data and give 5 specific, actionable content improvement tips.
+
+Channel Stats:
+- Total videos: ${totalVideos}
+- Total views: ${totalViews.toLocaleString()}
+- Average views per video: ${avgViews.toLocaleString()}
+
+Top performing videos:
+${topVideos.map(v => `- "${v.title}" (${(v.views || 0).toLocaleString()} views)`).join("\n") || "No data yet"}
+
+Lowest performing videos:
+${lowVideos.map(v => `- "${v.title}" (${(v.views || 0).toLocaleString()} views)`).join("\n") || "No data yet"}
+
+Give exactly 5 tips. Each tip should be a JSON object with "title" (short 3-6 word headline) and "detail" (1-2 sentence actionable advice). Return a JSON array.
+Format: [{"title":"...","detail":"..."},...]`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 500,
+      });
+
+      const content = response.choices[0]?.message?.content || "{}";
+      const parsed = JSON.parse(content);
+      const tips = Array.isArray(parsed) ? parsed : parsed.tips || parsed.suggestions || [];
+
+      res.json({ tips });
+    } catch (error: any) {
+      console.error("Suggestions error:", error);
+      res.json({
+        tips: [
+          { title: "Upload Consistently", detail: "Post at least 1-3 Shorts daily to build momentum with the YouTube algorithm." },
+          { title: "Hook in First 2 Seconds", detail: "Start with a bold visual or question to stop viewers from scrolling past." },
+          { title: "Use Trending Audio", detail: "Check YouTube's trending page for popular sounds and music to boost discoverability." },
+          { title: "Optimize Your Titles", detail: "Keep titles under 40 characters with power words like 'Insane', 'Secret', or 'Must See'." },
+          { title: "Engage With Comments", detail: "Reply to comments within the first hour to signal engagement to the algorithm." },
+        ]
+      });
+    }
+  });
+
   // YouTube connection status
   app.get("/api/youtube/status", (_req, res) => {
     const credentialsPath = path.resolve(process.cwd(), "automation/youtube_credentials.json");
