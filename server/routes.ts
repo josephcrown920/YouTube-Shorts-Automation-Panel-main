@@ -151,21 +151,33 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         }
       }
       
-      const prompt = `You are a viral YouTube Shorts content creator. Generate an engaging title and description for a YouTube Short video.
+      const prompt = `You are an elite YouTube Shorts SEO strategist and viral content expert with deep knowledge of the YouTube algorithm. Your goal is to MAXIMIZE views, impressions, and click-through rate (CTR).
 
 The video file is named: "${videoName}"${brandingContext}
 
-Create content that:
-- Matches the channel's branding, tone, and niche exactly
-- Uses attention-grabbing hooks consistent with the channel's style
-- Is optimized for YouTube Shorts algorithm
-- Uses power words that drive engagement
-- Includes relevant hashtags for the channel's niche
+TITLE RULES (critical for CTR and impressions):
+- Start with a POWER HOOK: "Wait for it...", "Nobody expected this", "This changes everything", "POV:", "When you..."
+- Use CURIOSITY GAPS that force clicks: partial reveals, cliffhangers, shocking statements
+- Include 1-2 HIGH-VOLUME search keywords naturally (think what millions of people search for)
+- Use CAPS strategically on 1-2 words for emphasis (e.g., "This is INSANE")
+- Keep under 50 characters for mobile optimization (shorter = higher CTR)
+- Never use clickbait that doesn't deliver — YouTube penalizes misleading titles
+- Use numbers when possible ("3 seconds in...", "Watch until 0:45")
+
+DESCRIPTION RULES (critical for SEO discoverability):
+- First line: Compelling hook that expands on the title (this shows in search results)
+- Second line: Include 3-5 relevant LONG-TAIL keywords naturally in a sentence
+- Third line: Strong call to action ("Follow for more", "Save this for later")
+- Include 8-12 strategic hashtags organized by reach:
+  * 3-4 MEGA hashtags (1M+ posts): #shorts #viral #trending #fyp
+  * 3-4 NICHE hashtags specific to the content category
+  * 2-4 MICRO hashtags (under 100K posts) for targeted discovery
+- Add the most important searchable keyword phrase as the very last line
 
 Respond in this exact JSON format:
 {
-  "title": "Your catchy title here (max 100 chars)",
-  "description": "Your engaging description with hashtags (max 500 chars)"
+  "title": "Your viral title here (max 50 chars, power hook + curiosity gap)",
+  "description": "Full SEO-optimized description with hashtag strategy (max 500 chars)"
 }`;
 
       const response = await openai.chat.completions.create({

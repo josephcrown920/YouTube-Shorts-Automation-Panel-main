@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Palette, Save, Sparkles } from "lucide-react";
+import { Loader2, Palette, Save, Sparkles, TrendingUp, Zap } from "lucide-react";
 import { useState, useEffect } from "react";
 import type { ChannelBranding } from "@shared/schema";
 
@@ -185,6 +185,35 @@ export default function BrandingPage() {
             <p className="text-xs text-muted-foreground">
               Private is recommended until your YouTube API app is verified. You can change individual videos to public later on YouTube.
             </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <TrendingUp className="w-4 h-4" />
+            SEO Power Tips
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3 text-sm">
+            {[
+              { icon: Zap, title: "Fill out your branding above", detail: "The more the AI knows about your channel, the better it targets your audience with keywords they actually search for." },
+              { icon: Zap, title: "Add 5+ sample titles", detail: "The AI learns your exact naming style. More examples = more consistent, on-brand titles that your audience recognizes." },
+              { icon: Zap, title: "Use specific niche keywords", detail: "Instead of 'gaming', use 'Fortnite clips, battle royale highlights, pro gaming moments'. Specific keywords = less competition." },
+              { icon: Zap, title: "Post 3-6 shorts per day", detail: "The YouTube algorithm rewards consistent uploading. More shorts = more chances to go viral. Use the scheduler to automate this." },
+              { icon: Zap, title: "First 3 seconds matter most", detail: "YouTube measures how many viewers stay past 3 seconds. Hook them immediately with action, text, or a surprising moment." },
+              { icon: Zap, title: "Upload during peak hours", detail: "Best times: 12pm-3pm and 7pm-10pm in your audience's timezone. Set your scheduler accordingly." },
+            ].map((tip, i) => (
+              <div key={i} className="flex gap-3" data-testid={`text-seo-tip-${i}`}>
+                <tip.icon className="w-4 h-4 mt-0.5 text-primary shrink-0" />
+                <div>
+                  <p className="font-medium">{tip.title}</p>
+                  <p className="text-muted-foreground text-xs mt-0.5">{tip.detail}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>
