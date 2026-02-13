@@ -236,6 +236,28 @@ export function registerStripeRoutes(app: Express) {
     }
   });
 
+  app.post("/api/subscription/bank-transfer", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { senderName } = req.body;
+      if (!senderName) return res.status(400).json({ message: "Sender name is required" });
+
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      console.log(`[Bank Transfer] User: ${user.email || userId} | Sender: ${senderName}`);
+
+      await db.update(users).set({
+        subscriptionStatus: "pending_crypto",
+      }).where(eq(users.id, userId));
+
+      res.json({ success: true, message: "Transfer submitted for verification" });
+    } catch (error) {
+      console.error("Bank transfer error:", error);
+      res.status(500).json({ message: "Failed to submit transfer" });
+    }
+  });
+
   app.post("/api/admin/activate-user", isAuthenticated, async (req: any, res: Response) => {
     try {
       const adminId = req.user.claims.sub;

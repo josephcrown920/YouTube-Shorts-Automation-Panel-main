@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Youtube, Zap, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2 } from "lucide-react";
+import { Youtube, Zap, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -107,11 +107,11 @@ function CryptoPaymentCard() {
           <Wallet className="w-5 h-5" />
           Pay with Crypto
         </CardTitle>
-        <p className="text-muted-foreground text-xs mt-1">Send $5 in USDC to the address below</p>
+        <p className="text-muted-foreground text-xs mt-1">Send $5 in USDC or USDT to the address below</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label className="text-xs text-muted-foreground">USDC Wallet Address (ERC-20)</Label>
+          <Label className="text-xs text-muted-foreground">USDC / USDT Wallet Address (ERC-20)</Label>
           <div className="flex items-center gap-2">
             <code className="flex-1 text-xs bg-muted p-2.5 rounded-md break-all select-all" data-testid="text-crypto-address">
               {CRYPTO_WALLET}
@@ -153,7 +153,110 @@ function CryptoPaymentCard() {
         </Button>
 
         <p className="text-center text-muted-foreground text-[10px]">
-          Send exactly $5 USDC on Ethereum network. Your subscription will be activated after verification.
+          Send exactly $5 in USDC or USDT on Ethereum (ERC-20) network. Your subscription will be activated after verification.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function BankTransferCard() {
+  const [senderName, setSenderName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const { toast } = useToast();
+
+  const submitTransfer = async () => {
+    if (!senderName.trim()) {
+      toast({ title: "Enter the name you sent from", variant: "destructive" });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/subscription/bank-transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ senderName: senderName.trim() }),
+      });
+      if (res.ok) {
+        setSubmitted(true);
+        toast({ title: "Transfer submitted!", description: "We'll verify and activate your account shortly." });
+      } else {
+        toast({ title: "Failed to submit", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Something went wrong", variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <Card>
+        <CardContent className="pt-6 text-center">
+          <CheckCircle2 className="w-10 h-10 text-green-500 mx-auto mb-3" />
+          <h3 className="font-bold text-lg mb-1">Transfer Submitted</h3>
+          <p className="text-muted-foreground text-sm">
+            Your bank transfer is being verified. Your account will be activated once confirmed.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader className="text-center pb-2">
+        <CardTitle className="text-lg flex items-center justify-center gap-2">
+          <Landmark className="w-5 h-5" />
+          Bank Transfer (Nigeria)
+        </CardTitle>
+        <p className="text-muted-foreground text-xs mt-1">Send NGN equivalent of $5 to the account below</p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-muted-foreground">Bank:</span>
+            <span className="font-medium" data-testid="text-bank-name">United Bank for Africa (UBA)</span>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-muted-foreground">Account Number:</span>
+            <span className="font-medium font-mono" data-testid="text-account-number">2138950202</span>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-muted-foreground">Account Name:</span>
+            <span className="font-medium" data-testid="text-account-name">YouTube Automation Pro</span>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="senderName" className="text-xs text-muted-foreground">Your name (as it appears on the transfer)</Label>
+          <Input
+            id="senderName"
+            placeholder="Enter your full name"
+            value={senderName}
+            onChange={(e) => setSenderName(e.target.value)}
+            data-testid="input-sender-name"
+          />
+        </div>
+
+        <Button
+          className="w-full"
+          onClick={submitTransfer}
+          disabled={submitting || !senderName.trim()}
+          data-testid="button-submit-bank-transfer"
+        >
+          {submitting ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <Landmark className="w-4 h-4 mr-2" />
+          )}
+          {submitting ? "Submitting..." : "I've Sent the Transfer"}
+        </Button>
+
+        <p className="text-center text-muted-foreground text-[10px]">
+          Your subscription will be activated after we verify the transfer.
         </p>
       </CardContent>
     </Card>
@@ -295,6 +398,8 @@ export default function SubscribePage() {
         </Card>
 
         <CryptoPaymentCard />
+
+        <BankTransferCard />
 
         <div className="text-center">
           <a href="/api/logout" className="text-xs text-muted-foreground hover:underline">
