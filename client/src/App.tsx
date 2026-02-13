@@ -10,9 +10,12 @@ import SettingsPage from "@/pages/settings";
 import YouTubeConnectPage from "@/pages/youtube-connect";
 import AnalyticsPage from "@/pages/analytics";
 import LandingPage from "@/pages/landing";
+import SubscribePage from "@/pages/subscribe";
+import AdminPage from "@/pages/admin";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { useAuth } from "@/hooks/use-auth";
+import { useSubscription } from "@/hooks/use-subscription";
 import { Loader2 } from "lucide-react";
 
 function Router() {
@@ -23,6 +26,7 @@ function Router() {
       <Route path="/settings" component={SettingsPage} />
       <Route path="/youtube" component={YouTubeConnectPage} />
       <Route path="/analytics" component={AnalyticsPage} />
+      <Route path="/admin" component={AdminPage} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -47,9 +51,10 @@ function AuthenticatedApp() {
 }
 
 function AppContent() {
-  const { isLoading, isAuthenticated } = useAuth();
+  const { isLoading: authLoading, isAuthenticated } = useAuth();
+  const { hasAccess, isLoading: subLoading } = useSubscription();
 
-  if (isLoading) {
+  if (authLoading || (isAuthenticated && subLoading)) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -59,6 +64,10 @@ function AppContent() {
 
   if (!isAuthenticated) {
     return <LandingPage />;
+  }
+
+  if (!hasAccess) {
+    return <SubscribePage />;
   }
 
   return <AuthenticatedApp />;
