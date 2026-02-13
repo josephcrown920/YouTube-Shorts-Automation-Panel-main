@@ -529,58 +529,122 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  // YouTube connection status
   app.get("/api/youtube/status", (_req, res) => {
-    const credentialsPath = path.resolve(process.cwd(), "automation/youtube_credentials.json");
-    const clientSecretsPath = path.resolve(process.cwd(), "automation/client_secrets.json");
-    
-    const hasCredentials = fs.existsSync(credentialsPath);
-    const hasClientSecrets = fs.existsSync(clientSecretsPath);
+    const tokenPath = path.resolve(process.cwd(), "automation/token.json");
+    const hasToken = fs.existsSync(tokenPath);
+    const hasClientSecrets = !!process.env.GOOGLE_CREDENTIALS_JSON;
     
     let channelInfo = null;
-    if (hasCredentials) {
+    if (hasToken) {
       try {
-        const creds = JSON.parse(fs.readFileSync(credentialsPath, "utf-8"));
+        const creds = JSON.parse(fs.readFileSync(tokenPath, "utf-8"));
         channelInfo = {
           connected: true,
           expiresAt: creds.expiry || null
         };
       } catch (e) {
-        channelInfo = { connected: false };
+        channelInfo = { connected: false, expiresAt: null };
       }
     }
     
     res.json({
-      connected: hasCredentials,
+      connected: hasToken,
       hasClientSecrets,
       channelInfo
     });
   });
 
-  // Start YouTube OAuth flow
-  app.post("/api/youtube/connect", (_req, res) => {
-    const oauthProcess = spawn("python3", ["-u", "automation/youtube_automation.py", "--auth-only"], {
-      cwd: process.cwd(),
-      env: { ...process.env, PYTHONUNBUFFERED: "1" }
-    });
-    
-    let output = "";
-    oauthProcess.stdout?.on("data", (data) => {
-      output += data.toString();
-      console.log("[OAuth]", data.toString());
-    });
-    oauthProcess.stderr?.on("data", (data) => {
-      output += data.toString();
-      console.log("[OAuth Error]", data.toString());
-    });
-    
-    oauthProcess.on("close", (code) => {
-      res.json({ 
-        message: code === 0 ? "OAuth completed" : "OAuth failed", 
-        output, 
-        exitCode: code 
+  app.post("/api/youtube/connect", (req, res) => {
+    try {
+      const secretData = process.env.GOOGLE_CREDENTIALS_JSON;
+      if (!secretData) {
+        return res.status(400).json({ message: "GOOGLE_CREDENTIALS_JSON not set" });
+      }
+
+      const credentials = JSON.parse(secretData);
+      const clientId = credentials.installed?.client_id || credentials.web?.client_id;
+      const redirectUri = credentials.installed?.redirect_uris?.[0] || credentials.web?.redirect_uris?.[0] || "urn:ietf:wg:oauth:2.0:oob";
+
+      const scopes = [
+        "https://www.googleapis.com/auth/youtube.upload",
+        "https://www.googleapis.com/auth/youtube.force-ssl",
+        "https://www.googleapis.com/auth/youtube.readonly"
+      ];
+
+      const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
+        `client_id=${encodeURIComponent(clientId)}` +
+        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+        `&response_type=code` +
+        `&scope=${encodeURIComponent(scopes.join(" "))}` +
+        `&access_type=offline` +
+        `&prompt=consent`;
+
+      res.json({ authUrl, redirectUri });
+    } catch (error: any) {
+      console.error("YouTube connect error:", error);
+      res.status(500).json({ message: "Failed to generate auth URL" });
+    }
+  });
+
+  app.post("/api/youtube/callback", async (req, res) => {
+    try {
+      const { code } = req.body;
+      if (!code) return res.status(400).json({ message: "Authorization code required" });
+
+      const secretData = process.env.GOOGLE_CREDENTIALS_JSON;
+      if (!secretData) return res.status(400).json({ message: "GOOGLE_CREDENTIALS_JSON not set" });
+
+      const credentials = JSON.parse(secretData);
+      const clientId = credentials.installed?.client_id || credentials.web?.client_id;
+      const clientSecret = credentials.installed?.client_secret || credentials.web?.client_secret;
+      const redirectUri = credentials.installed?.redirect_uris?.[0] || credentials.web?.redirect_uris?.[0] || "urn:ietf:wg:oauth:2.0:oob";
+
+      const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
       });
-    });
+
+      const tokenData = await tokenResponse.json();
+      if (tokenData.error) {
+        return res.status(400).json({ message: `OAuth error: ${tokenData.error_description || tokenData.error}` });
+      }
+
+      const tokenPath = path.resolve(process.cwd(), "automation/token.json");
+      const tokenContent = {
+        token: tokenData.access_token,
+        refresh_token: tokenData.refresh_token,
+        token_uri: "https://oauth2.googleapis.com/token",
+        client_id: clientId,
+        client_secret: clientSecret,
+        scopes: [
+          "https://www.googleapis.com/auth/youtube.upload",
+          "https://www.googleapis.com/auth/youtube.force-ssl",
+          "https://www.googleapis.com/auth/youtube.readonly"
+        ],
+        expiry: new Date(Date.now() + (tokenData.expires_in * 1000)).toISOString(),
+      };
+
+      fs.writeFileSync(tokenPath, JSON.stringify(tokenContent, null, 2));
+      res.json({ success: true, message: "YouTube account connected successfully" });
+    } catch (error: any) {
+      console.error("YouTube callback error:", error);
+      res.status(500).json({ message: "Failed to exchange authorization code" });
+    }
+  });
+
+  app.post("/api/youtube/disconnect", (_req, res) => {
+    const tokenPath = path.resolve(process.cwd(), "automation/token.json");
+    if (fs.existsSync(tokenPath)) {
+      fs.unlinkSync(tokenPath);
+    }
+    res.json({ success: true, message: "YouTube account disconnected" });
   });
 
   // YouTube Analytics - fetch from database
