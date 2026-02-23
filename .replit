@@ -48,3 +48,6 @@ ADMIN_EMAILS = "josephcrown920@gmail.com,outthemudrecordsltd@gmail.com,josephpax
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0", "javascript_log_in_with_replit:2.0.0"]
+
+[objectStorage]
+defaultBucketID = "replit-objstore-120d89f2-ca22-419a-b08b-d50925db6d24"
