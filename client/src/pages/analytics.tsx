@@ -4,7 +4,88 @@ import { Button } from "@/components/ui/button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { Eye, TrendingUp, Video, BarChart3, ExternalLink, RefreshCw, Download, Lightbulb, Loader2 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { Progress } from "@/components/ui/progress";
+
+const GROWTH_LEVERS = [
+  {
+    id: "hook",
+    label: "First 1.5 Seconds",
+    impact: 35,
+    color: "bg-red-500",
+    description: "The most critical window. If viewers swipe in 1.5s, the algorithm kills distribution.",
+    problem: "Starting with 'Hey guys' or slow intros.",
+    fix: "Start MID-ACTION. No intros. The first frame is the hook."
+  },
+  {
+    id: "retention",
+    label: "Loop / Rewatch Rate",
+    impact: 28,
+    color: "bg-yellow-500",
+    description: "Every loop counts as a view. High rewatch rates trigger massive reach.",
+    problem: "Clips cutting abruptly with no visual continuation.",
+    fix: "End exactly where you started visually for a seamless loop."
+  },
+  {
+    id: "comments",
+    label: "Comment Bait",
+    impact: 20,
+    color: "bg-green-500",
+    description: "Channels with active debates get pushed harder by the algorithm.",
+    problem: "Zero comments makes the channel look 'dead' to the AI.",
+    fix: "End with a debate question: 'Who won?' or 'Is this fire?'"
+  }
+];
+
+function AlgorithmLevers() {
+  const [widths, setWidths] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const newWidths: Record<string, number> = {};
+      GROWTH_LEVERS.forEach(l => newWidths[l.id] = l.impact);
+      setWidths(newWidths);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <Card className="bg-[#1a1a1a] border-[#333]">
+      <CardHeader>
+        <CardTitle className="text-white flex items-center gap-2">
+          <TrendingUp className="w-5 h-5 text-red-500" />
+          Viral Algorithm Levers (2026)
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {GROWTH_LEVERS.map((lever) => (
+          <div key={lever.id} className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-300 font-medium">{lever.label}</span>
+              <span className="text-gray-500 font-bold">{lever.impact}% Impact</span>
+            </div>
+            <div className="h-2 bg-black rounded-full overflow-hidden">
+              <div 
+                className={`h-full ${lever.color} transition-all duration-1000 ease-out`}
+                style={{ width: `${widths[lever.id] || 0}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4 pt-1">
+              <div className="text-[10px] text-red-400/80 bg-red-400/5 p-2 rounded border border-red-400/10">
+                <span className="font-bold block mb-1">PROBLEM</span>
+                {lever.problem}
+              </div>
+              <div className="text-[10px] text-green-400/80 bg-green-400/5 p-2 rounded border border-green-400/10">
+                <span className="font-bold block mb-1">FIX</span>
+                {lever.fix}
+              </div>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
 
 interface AnalyticsData {
   totalViews: number;
@@ -280,6 +361,8 @@ export default function AnalyticsPage() {
       </Card>
 
       <SuggestionsCard />
+
+      <AlgorithmLevers />
 
       {(!analytics?.totalVideos || analytics.totalVideos === 0) && (
         <Card className="bg-[#1a1a1a] border-[#333]">

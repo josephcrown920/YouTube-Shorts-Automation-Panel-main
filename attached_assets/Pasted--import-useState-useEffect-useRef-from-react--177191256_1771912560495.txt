@@ -1,0 +1,645 @@
+ import { useState, useEffect, useRef } from "react";
+// ─────────────────────────────────────────────
+// THE 5 REAL LEVERS TO 10K VIEWS (2026 Algorithm)
+// Based on actual YouTube research, not guesses
+// ─────────────────────────────────────────────
+const LEVERS = [
+  {
+id: "hook",
+icon:" ",
+label: "First 1.5 Seconds",
+impact: 35,
+color: "#ef4444",
+glow: "rgba(239,68,68,0.25)",
+why: "If viewers swipe away in the first 1.5s, YouTube kills your distribution imm yourProblem: "\"Check out this short!\" opens with zero tension. Viewer has no rea fix: "Start MID-ACTION. No intros. No 'hey guys'. The first frame IS the hook."
+}, {
+ }, {
+}, {
+id: "retention",
+icon:" ",
+label: "Loop / Rewatch Rate",
+impact: 28,
+color: "#f59e0b",
+glow: "rgba(245,158,11,0.25)",
+why: "YouTube counts every loop as a view (since March 2025). A Short that loops 3 yourProblem: "Your 10-second clips cut abruptly. Viewer swipes. No loop signal sen fix: "End your Short exactly where it started visually. Create a seamless loop OR
+ id: "comments",
+icon:" ",
+label: "Comment Bait (Real)",
+impact: 20,
+color: "#10b981",
+glow: "rgba(16,185,129,0.25)",
+why: "2026 algorithm: channels with active comment sections get pushed harder than yourProblem: "You have 0 comments on most videos. The algorithm sees a dead channe fix: "End every video with a debate question. 'Comment who wins' or 'Who's better
+ id: "series", icon:" ",
+ ediatel
+son to
+x = 3x
+t.",
+end on
+channe l.",
+— me or
+
+     label: "Series Format",
+    impact: 12,
+    color: "#8b5cf6",
+    glow: "rgba(139,92,246,0.25)",
+    why: "When viewers watch multiple episodes of your series in one session, the algo
+    yourProblem: "Your videos aren't connected. Each one starts from zero audience tru
+    fix: "\"Day X of rapping until NBA Josh responds\" IS a series. Lean into it. Numb
+}, {
+} ];
+const SERIES_IDEAS = [
+  { name: "Day X Until NBA Josh Responds", potential: "5K-20K/ep", why: "Narrative ten
+  { name: "Rating Every Local Rapper", potential: "3K-15K/ep", why: "Controversy drive
+  { name: "Teaching NBA Josh's Flow", potential: "2K-10K/ep", why: "Educational + trib
+  { name: "1 Bar Challenge (Beat Any Beat)", potential: "4K-25K/ep", why: "Replayable.
+];
+function LeverBar({ lever, index }) {
+  const [hovered, setHovered] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const animRef = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setWidth(lever.impact), 300 + index * 150);
+    return () => clearTimeout(timer);
+  }, [lever.impact, index]);
+return ( <div
+      onClick={() => setExpanded(!expanded)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        background: hovered || expanded ? `rgba(255,255,255,0.03)` : "transparent",
+        border: `1px solid ${expanded ? lever.color : "#1a1a2e"}`,
+id: "timing",
+icon:" ",
+label: "Post Timing & Frequency",
+impact: 5,
+color: "#06b6d4",
+glow: "rgba(6,182,212,0.25)",
+why: "Research shows Tuesday 4PM gets highest Shorts engagement for your demograph yourProblem: "You're posting sporadically — 4 days ago, 9 days ago, 1 month ago, 2 fix: "Post every 2-3 days minimum. The algorithm needs consistent data to understa
+ rithm l
+st.",
+er ever
+ic (25-
+ months
+nd your
+sion +
+s comme
+al iden
+Short.
+
+         borderRadius: 12, padding: "14px 16px", cursor: "pointer",
+        transition: "all 0.25s", marginBottom: 8,
+        boxShadow: expanded ? `0 0 20px ${lever.glow}` : "none"
+}} >
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <span style={{ fontSize: 22, flexShrink: 0 }}>{lever.icon}</span>
+        <div style={{ flex: 1 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom
+            <span style={{ fontSize: 14, fontWeight: 700, color: "#f0f0f0" }}>{lever.l
+            <span style={{ fontSize: 13, fontWeight: 800, color: lever.color }}>{lever
+          </div>
+          <div style={{ height: 6, background: "#111", borderRadius: 6, overflow: "hid
+            <div style={{
+              height: "100%", width: `${width}%`,
+              background: `linear-gradient(90deg, ${lever.color}88, ${lever.color})`,
+              borderRadius: 6, transition: "width 1s cubic-bezier(0.34,1.56,0.64,1)"
+}} /> </div>
+</div>
+        <span style={{ color: "#444", fontSize: 12 }}>{expanded ? "▲" : "▼"}</span>
+      </div>
+      {expanded && (
+        <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid #1a1a2e` }}
+          <div style={{ marginBottom: 10, fontSize: 13, color: "#888", lineHeight: 1.6
+            <span style={{ color: lever.color, fontWeight: 700 }}>Why it matters: </sp
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(
+              <div style={{ fontSize: 10, color: "#ef4444", letterSpacing: 1, marginBo
+              <div style={{ fontSize: 12, color: "#888", lineHeight: 1.5 }}>{lever.you
+            </div>
+            <div style={{ background: "rgba(16,185,129,0.06)", border: "1px solid rgba
+              <div style={{ fontSize: 10, color: "#10b981", letterSpacing: 1, marginBo
+              <div style={{ fontSize: 12, color: "#ccc", lineHeight: 1.5 }}>{lever.fix
+            </div>
+          </div>
+        </div>
+)} </div>
+); }
+function HookGenerator() {
+  const [videoDesc, setVideoDesc] = useState("");
+  const [seriesDay, setSeriesDay] = useState("7");
+: 6 }}>
+abel}</
+.impact
+den" }}
+> }}>
+an>{lev
+239,68,
+ttom: 4
+rProble
+(16,185
+ttom: 4
+}</div>
+
+   const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState(null);
+  const [copied, setCopied] = useState(null);
+  const generate = async () => {
+    if (!videoDesc) return;
+    setLoading(true);
+    setResults(null);
+    const prompt = `You are the world's best YouTube Shorts title writer. Your titles
+VIDEO: ${videoDesc}
+SERIES DAY: Day ${seriesDay} (this is a series — use the day number for stakes)
+CHANNEL NICHE: Rap / Hip-hop challenge / beef / freestyle content
+TARGET: 5K-10K views minimum
+ALGORITHM RULES YOU MUST FOLLOW:
+1. Title must trigger a PHYSICAL reaction in the first 3 words (shock, curiosity, laug
+2. Never complete the thought — leave an open loop the brain must close
+3. Under 60 characters (YouTube truncates on mobile)
+4. Emojis: max 2, must add meaning
+5. No generic phrases: "check out", "amazing", "incredible", "**TITLE**"
+6. Tap into the SERIES narrative — the day number creates stakes and urgency
+ALSO GENERATE:
+- A loop hook: how to end the video so it loops back to the start seamlessly
+- A comment bait CTA: one question that triggers tribal debate
+- 3 caption hashtag combos optimized for discovery
+Return ONLY valid JSON, no markdown:
+{
+  "titles": [
+    {"text": "title", "trigger": "what emotion/reflex this fires", "score": 92, "why":
+    {"text": "title", "trigger": "emotion", "score": 87, "why": "psychology"},
+    {"text": "title", "trigger": "emotion", "score": 81, "why": "psychology"}
+  ],
+  "loop_hook": "Exact instruction for how to film/edit the ending to create a seamless
+  "comment_bait": "The exact question to pin in comments to start a debate",
+  "hashtag_sets": [
+    "#tag1 #tag2 #tag3 #tag4 #tag5",
+    "#tag1 #tag2 #tag3 #tag4 #tag5",
+    "#tag1 #tag2 #tag3 #tag4 #tag5"
+  ],
+  "post_time": "Best day and time to post this specific video",
+  "projected_range": "Realistic view range if executed well (e.g. 2K-8K)"
+}`;
+consist
+h, iden
+"one s
+loop",
+
+   try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1200,
+        messages: [{ role: "user", content: prompt }]
+}) });
+    const data = await res.json();
+    const text = data.content?.[0]?.text || "";
+    setResults(JSON.parse(text.replace(/```json|```/g, "").trim()));
+  } catch (e) {
+    setResults({ error: true });
+}
+  setLoading(false);
+};
+const copyText = (text, id) => {
+  navigator.clipboard.writeText(text);
+  setCopied(id);
+  setTimeout(() => setCopied(null), 2000);
+};
+return (
+  <div>
+    <div style={{ marginBottom: 16 }}>
+      <label style={{ fontSize: 11, color: "#555", display: "block", marginBottom: 5
+      <textarea
+        value={videoDesc}
+        onChange={e => setVideoDesc(e.target.value)}
+        placeholder="e.g. I rap NBA Josh's style back at him, showing I studied his
+        rows={3}
+        style={{
+          width: "100%", padding: "12px", background: "#0d0d1a", border: "1px solid
+          borderRadius: 8, color: "#e0e0e0", fontSize: 13, outline: "none",
+          resize: "none", lineHeight: 1.6, boxSizing: "border-box"
+}} />
+    </div>
+    <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 16 }
+      <div style={{ flex: 1 }}>
+        <label style={{ fontSize: 11, color: "#555", display: "block", marginBottom:
+        <input
+          value={seriesDay}
+          onChange={e => setSeriesDay(e.target.value)}
+, lette
+flow. A
+#1a1a2e
+}>
+5, let
+
+       placeholder="7"
+      style={{ width: "100%", padding: "10px 12px", background: "#0d0d1a", borde
+    />
+</div>
+  <div style={{ fontSize: 12, color: "#333", marginTop: 16 }}>Higher day = more
+</div>
+<button onClick={generate} disabled={loading || !videoDesc} style={{
+  width: "100%", padding: "13px", borderRadius: 8, border: "none",
+  background: loading || !videoDesc ? "#0d0d1a" : "linear-gradient(135deg,#ef444
+  color: loading || !videoDesc ? "#333" : "#fff",
+  fontWeight: 800, fontSize: 14, cursor: loading || !videoDesc ? "not-allowed" :
+  letterSpacing: 0.5
+}}>
+{loading ? " Building your 5K+ strategy..." : " Generate Full Growth Packa
+</button>
+{results?.error && <div style={{ color: "#ef4444", textAlign: "center", marginTo
+{results && !results.error && (
+  <div style={{ marginTop: 24 }}>
+    {/* Projected range banner */}
+    {results.projected_range && (
+      <div style={{
+        background: "linear-gradient(135deg,rgba(16,185,129,0.1),rgba(16,185,129
+        border: "1px solid rgba(16,185,129,0.3)", borderRadius: 10, padding: "12
+        marginBottom: 18, display: "flex", justifyContent: "space-between", alig
+}}> <div>
+          <div style={{ fontSize: 11, color: "#10b981", letterSpacing: 1 }}>REAL
+          <div style={{ fontSize: 22, fontWeight: 900, color: "#fff", marginTop:
+        </div>
+        <div style={{ fontSize: 11, color: "#555", textAlign: "right" }}>
+          Post: {results.post_time}
+        </div>
+      </div>
+)}
+    {/* Titles */}
+    <div style={{ fontSize: 11, color: "#ef4444", letterSpacing: 2, textTransfor
+    {results.titles?.map((t, i) => (
+      <div key={i} style={{
+        background: i === 0 ? "rgba(239,68,68,0.08)" : "#0d0d1a",
+        border: `1px solid ${i === 0 ? "#ef4444" : "#1a1a2e"}`,
+        borderRadius: 10, padding: "12px 16px", marginBottom: 8,
+      }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignIte
+  <div style={{ flex: 1 }}>
+r: "1px
+FOMO an
+4,#b91c
+ "point
+ge"}
+p: 12,
+,0.05))
+px 16px
+nItems:
+ISTIC V 2 }}>{
+m: "upp
+ms: "fl
+
+ <div style={{ fontSize: 15, color: "#f0f0f0", fontWeight: i === 0 ? {i === 0 && <span style={{ color: "#ef4444" }}>★ </span>}{t.text}
+</div>
+        <div style={{ fontSize: 11, color: "#444" }}>Triggers: <span style={
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, alignI
+        <div style={{
+          width: 44, height: 44, borderRadius: "50%",
+          background: `conic-gradient(${i === 0 ? "#ef4444" : "#666"} ${(t.s
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 12, fontWeight: 800, color: "#fff"
+        }}>{t.score}</div>
+        <button onClick={() => copyText(t.text, `title-${i}`)} style={{
+          fontSize: 10, background: "none", border: "1px solid #222", border
+color: copied === `title-${i}` ? "#10b981" : "#555", cursor: "poin }}>{copied === `title-${i}` ? "✓" : "copy"}</button>
+      </div>
+    </div>
+</div> ))}
+{/* Loop Hook */}
+{results.loop_hook && (
+  <div style={{ marginTop: 16 }}>
+    <div style={{ fontSize: 11, color: "#f59e0b", letterSpacing: 2, textTran
+    <div style={{
+      background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,1
+      borderRadius: 10, padding: "12px 16px", fontSize: 13, color: "#ccc", l
+    }}>
+      {results.loop_hook}
+    </div>
+</div> )}
+{/* Comment Bait */}
+{results.comment_bait && (
+  <div style={{ marginTop: 14 }}>
+    <div style={{ fontSize: 11, color: "#10b981", letterSpacing: 2, textTran
+    <div style={{
+      background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,12
+      borderRadius: 10, padding: "12px 16px", display: "flex", justifyConten
+    }}>
+      <div style={{ fontSize: 14, color: "#e0e0e0", fontWeight: 600 }}>"{res
+      <button onClick={() => copyText(results.comment_bait, "comment")} styl
+        background: "none", border: "1px solid #1a3a2a", borderRadius: 6, pa
+        color: copied === "comment" ? "#10b981" : "#555", fontSize: 12, curs
+}}>{copied === "comment" ? "✓ Copied" : " Copy"}</button>
+ 800 : 5
+{ color
+tems: "
+core ||
+Radius:
+ter", p
+sform:
+1,0.2)"
+ineHeig
+sform:
+9,0.2)"
+t: "spa
+ults.co
+e={{
+dding:
+or: "po
+
+               </div>
+            </div>
+)}
+          {/* Hashtag Sets */}
+          {results.hashtag_sets && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 11, color: "#8b5cf6", letterSpacing: 2, textTran
+              {results.hashtag_sets.map((set, i) => (
+                <div key={i} style={{
+                  background: "#0d0d1a", border: "1px solid #1a1a2e", borderRadius: 8,
+                  padding: "8px 14px", marginBottom: 6, display: "flex", justifyConten
+                }}>
+                  <span style={{ fontSize: 12, color: "#8b5cf6", fontFamily: "monospac
+                  <button onClick={() => copyText(set, `hash-${i}`)} style={{
+                    background: "none", border: "none", color: copied === `hash-${i}`
+cursor: "pointer", fontSize: 12
+}}>{copied === `hash-${i}` ? "✓" : "copy"}</button>
+</div> ))}
+</div> )}
+</div> )}
+</div> );
+}
+function SeriesPlanner() {
+  return (
+    <div>
+      <p style={{ color: "#555", fontSize: 13, marginBottom: 20, lineHeight: 1.6 }}>
+        The #1 gap between your channel (200-700 views) and channels doing 10K+ is a <
+        It makes the algorithm understand your audience and auto-recommends new episod
+      </p>
+      {SERIES_IDEAS.map((s, i) => (
+        <div key={i} style={{
+          background: "#0a0a0f", border: "1px solid #1a1a2e", borderRadius: 12,
+          padding: "16px 18px", marginBottom: 10
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems:
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#f0f0f0", marginBot
+                {s.emoji} {s.name}
+</div>
+              <div style={{ fontSize: 12, color: "#555", lineHeight: 1.5 }}>{s.why}</d
+            </div>
+sform:
+t: "spa
+e" }}>{
+? "#10b
+strong es to p
+"flex-s
+tom: 4
+iv>
+
+              <div style={{
+              background: "rgba(139,92,246,0.15)", border: "1px solid #8b5cf6",
+              borderRadius: 8, padding: "4px 12px", flexShrink: 0, textAlign: "center"
+            }}>
+              <div style={{ fontSize: 10, color: "#8b5cf6", letterSpacing: 1 }}>POTENT
+              <div style={{ fontSize: 13, fontWeight: 800, color: "#c4b5fd" }}>{s.pote
+            </div>
+          </div>
+</div> ))}
+      <div style={{
+        marginTop: 20, background: "rgba(6,182,212,0.05)", border: "1px solid rgba(6,1
+        borderRadius: 12, padding: 16
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: "#06b6d4", marginBottom: 8
+        <div style={{ display: "grid", gap: 6 }}>
+          {[
+            ["Every 2-3 days", "Minimum frequency the algorithm needs to build momentu
+            ["Tuesday 4PM or Friday 6PM", "Peak Shorts engagement for your demographic
+            ["Reply to every comment", "YouTube sees replies as social signals — boost
+            ["After 10 episodes", "YouTube will auto-recommend Episode 11 to everyone
+          ].map(([when, why], i) => (
+            <div key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start" }
+              <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#06
+              <div><span style={{ color: "#e0e0e0", fontWeight: 600, fontSize: 13 }}>{
+                <span style={{ color: "#444", fontSize: 12 }}> — {why}</span>
+              </div>
+</div> ))}
+        </div>
+      </div>
+</div> );
+}
+function ViewProjector() {
+  const [currentViews, setCurrentViews] = useState("200");
+  const [leversActive, setLeversActive] = useState({ hook: false, retention: false, co
+  const toggle = (id) => setLeversActive(prev => ({ ...prev, [id]: !prev[id] }));
+  const base = parseInt(currentViews) || 200;
+  const multiplier = 1
+    + (leversActive.hook ? 1.8 : 0)
+    + (leversActive.retention ? 1.4 : 0)
+    + (leversActive.comments ? 0.8 : 0)
+    + (leversActive.series ? 0.6 : 0)
+IAL</di
+ntial}<
+82,212,
+}}>
+m"], (25-34
+s next who wat
+}>
+b6d4",
+when}</
+mments:
+
+ + (leversActive.timing ? 0.3 : 0);
+const projected = Math.round(base * multiplier);
+const activeCount = Object.values(leversActive).filter(Boolean).length;
+const getColor = (v) => {
+  if (v >= 10000) return "#10b981";
+  if (v >= 5000) return "#f59e0b";
+  if (v >= 1000) return "#8b5cf6";
+  return "#ef4444";
+};
+return (
+  <div>
+    <p style={{ color: "#555", fontSize: 13, marginBottom: 20, lineHeight: 1.6 }}>
+      See how stacking each growth lever multiplies your views. This is based on rea
+    </p>
+    <div style={{ marginBottom: 20 }}>
+      <label style={{ fontSize: 11, color: "#555", display: "block", marginBottom: 6
+      <input
+        value={currentViews}
+        onChange={e => setCurrentViews(e.target.value)}
+        style={{
+          width: "100%", padding: "10px 14px", background: "#0d0d1a", border: "1px s
+          borderRadius: 8, color: "#f0f0f0", fontSize: 22, fontWeight: 800, outline:
+        }}
+/> </div>
+    <div style={{ fontSize: 11, color: "#555", letterSpacing: 1, marginBottom: 10 }}
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBot
+      {LEVERS.map(l => (
+        <div
+          key={l.id}
+          onClick={() => toggle(l.id)}
+          style={{
+            border: `1px solid ${leversActive[l.id] ? l.color : "#1a1a2e"}`,
+            background: leversActive[l.id] ? `${l.color}11` : "#0a0a0f",
+            borderRadius: 8, padding: "10px 14px", cursor: "pointer",
+            transition: "all 0.2s", display: "flex", alignItems: "center", gap: 8
+}} >
+          <span style={{ fontSize: 18 }}>{l.icon}</span>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: leversActive[l.id] ?
+            <div style={{ fontSize: 11, color: leversActive[l.id] ? l.color : "#333"
+          </div>
+l algor
+, lette
+olid #1
+ "none"
+>TOGGLE
+tom: 24
+"#f0f0
+}}>+{l
+
+ </div> ))}
+</div>
+{/* Result */}
+<div style={{
+  textAlign: "center", padding: "28px 20px",
+  background: `linear-gradient(135deg, ${getColor(projected)}11, transparent)`,
+  border: `2px solid ${getColor(projected)}`,
+  borderRadius: 16, position: "relative", overflow: "hidden"
+}}>
+  <div style={{ fontSize: 12, color: "#555", letterSpacing: 2, marginBottom: 4 }
+  <div style={{
+    fontSize: 56, fontWeight: 900, color: getColor(projected),
+    lineHeight: 1, marginBottom: 4,
+    textShadow: `0 0 40px ${getColor(projected)}`
+  }}>
+    {projected >= 1000 ? `${(projected / 1000).toFixed(1)}K` : projected}
+  </div>
+  <div style={{ fontSize: 13, color: "#555" }}>
+{activeCount === 0 && "Turn on levers above to see your potential"} {activeCount === 1 && "Good start — stack more levers"}
+{activeCount === 2 && "Getting there — 2 more levers to go"} {activeCount === 3 && "Solid. One more and you're in viral territory"} {activeCount === 4 && "Almost there — add the last lever"} {activeCount === 5 && " All 5 levers active — maximum growth mode"}
+  </div>
+  {projected >= 5000 && (
+    <div style={{ marginTop: 10, fontSize: 12, color: getColor(projected), opaci
+      At this level: ~{Math.round(projected * 0.02)} new subscribers per video
+ </div> )}
+      </div>
+    </div>
+); }
+const TABS = [
+  { id: "levers", label: "
+  { id: "generator", label: "
+  { id: "series", label: "
+  { id: "projector", label: "
+];
+The 5 Levers", sub: "what actually drives views" },
+   Generate", sub: "titles + loop + CTA" },
+Series Plan", sub: "compound growth" },
+   View Projector", sub: "see your potential" },
+    export default function GrowthSystem() {
+  const [tab, setTab] = useState("levers");
+}>PROJE
+ty: 0.7
+
+ return (
+  <div style={{
+    minHeight: "100vh", background: "#050508",
+    fontFamily: "'Syne', 'Outfit', system-ui, sans-serif",
+    padding: "28px 16px"
+  }}>
+    <style>{`
+      @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800;90
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      input, textarea { font-family: inherit; }
+      input::placeholder, textarea::placeholder { color: #2a2a3e; }
+      ::-webkit-scrollbar { width: 3px; }
+      ::-webkit-scrollbar-thumb { background: #1a1a2e; border-radius: 4px; }
+    `}</style>
+    <div style={{ maxWidth: 660, margin: "0 auto" }}>
+      {/* Header */}
+      <div style={{ marginBottom: 28 }}>
+        <div style={{ fontSize: 10, letterSpacing: 4, color: "#ef4444", textTransfor
+          Built on 2026 YouTube algorithm research
+        </div>
+        <h1 style={{ fontSize: 34, fontWeight: 900, color: "#f0f0f0", lineHeight: 1.
+          Your Path to<br />
+          <span style={{ background: "linear-gradient(90deg,#ef4444 0%,#f59e0b 40%,#
+            5K → 10K Views
+          </span>
+        </h1>
+        <p style={{ color: "#444", fontSize: 14 }}>
+          Not a title tool. A complete channel growth system — the title is only 35%
+        </p>
+</div>
+      {/* Reality check */}
+      <div style={{
+        background: "#0a0a0f", border: "1px solid #1a1a2e", borderRadius: 12,
+        padding: "14px 18px", marginBottom: 24, display: "flex", gap: 16, alignItems
+      }}>
+<divstyle={{fontSize:28}}> </div> <div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#e0e0e0", marginBotto
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+            {[["Best video", "2.2K"], ["AI-posted", "47–680"], ["Gap", "3x–46x"]].ma
+              <div key={label} style={{ fontSize: 12 }}>
+                <span style={{ color: "#444" }}>{label}: </span>
+                <span style={{ color: "#f59e0b", fontWeight: 700 }}>{val}</span>
+              </div>
+ ))}
+0&famil
+m: "upp
+1, marg
+10b981
+of the
+: "cent
+m: 4 }}
+p(([lab
+
+ </div>
+            <div style={{ fontSize: 12, color: "#333", marginTop: 4 }}>Fix all 5 lever
+          </div>
+</div>
+        {/* Tab Nav */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 6,
+          {TABS.map(t => (
+            <button key={t.id} onClick={() => setTab(t.id)} style={{
+              padding: "10px 8px", borderRadius: 8,
+              border: `1px solid ${tab === t.id ? "#ef4444" : "#1a1a2e"}`,
+              background: tab === t.id ? "rgba(239,68,68,0.1)" : "transparent",
+              color: tab === t.id ? "#f87171" : "#444",
+              fontSize: 12, fontWeight: tab === t.id ? 700 : 400,
+              cursor: "pointer", textAlign: "center", lineHeight: 1.4
+            }}>
+              {t.label}<br />
+              <span style={{ fontSize: 10, opacity: 0.6 }}>{t.sub}</span>
+            </button>
+          ))}
+</div>
+        {/* Content */}
+        <div style={{ background: "#0a0a0f", border: "1px solid #1a1a2e", borderRadius
+          {tab === "levers" && (
+            <div>
+              <div style={{ fontSize: 13, color: "#444", marginBottom: 18, lineHeight:
+                Click each lever to see exactly what's wrong on your channel and how t
+</div>
+              {LEVERS.map((lever, i) => <LeverBar key={lever.id} lever={lever} index={
+            </div>
+          )}
+          {tab === "generator" && <HookGenerator />}
+          {tab === "series" && <SeriesPlanner />}
+          {tab === "projector" && <ViewProjector />}
+</div>
+        <div style={{ textAlign: "center", marginTop: 20, fontSize: 11, color: "#1a1a2
+          Powered by Claude AI + 2026 YouTube algorithm research
+        </div>
+      </div>
+</div> );
+}
+s → rea
+margin
+: 16, p
+1.6 }} o fix i
+i} />)}
+e" }}>

@@ -5,10 +5,36 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Youtube, CheckCircle2, XCircle, RefreshCw, Shield, Key, ExternalLink, Unlink, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { Youtube, CheckCircle2, XCircle, RefreshCw, Shield, Key, ExternalLink, Unlink, Loader2, Info } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
-interface YouTubeStatus {
+const STEPS = [
+  { id: 1, title: "Create Google Cloud Project", tooltip: "A project is your app's home on Google Cloud." },
+  { id: 2, title: "Enable YouTube Data API", tooltip: "This API lets your app access YouTube features." },
+  { id: 3, title: "Generate OAuth Credentials", tooltip: "Credentials (Client ID & Secret) verify your app." },
+  { id: 4, title: "Save Your Credentials", tooltip: "We encrypt and store these to automate your uploads." },
+];
+
+export default function YouTubeConnectPage() {
+  const { toast } = useToast();
+  const [authCode, setAuthCode] = useState("");
+  const [authUrl, setAuthUrl] = useState("");
+  const [showCodeInput, setShowCodeInput] = useState(false);
+  const [currentStep, setCurrentStep] = useState(1);
+
+  const { data: status, isLoading, refetch } = useQuery<YouTubeStatus>({
+    queryKey: ["/api/youtube/status"],
+    refetchInterval: 10000
+  });
+
+  useEffect(() => {
+    if (status?.hasClientSecrets) {
+      setCurrentStep(4);
+    }
+  }, [status?.hasClientSecrets]);
+
+  const connectMutation = useMutation({
   connected: boolean;
   hasClientSecrets: boolean;
   channelInfo: {
@@ -110,6 +136,46 @@ export default function YouTubeConnectPage() {
           <p className="text-muted-foreground">Connect your YouTube channel for automated uploads</p>
         </div>
       </div>
+
+      <Card className="border-primary/20 bg-primary/5">
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Shield className="w-5 h-5 text-primary" />
+            Setup Progress
+          </CardTitle>
+          <CardDescription>Follow these steps to enable YouTube automation</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="relative flex justify-between mb-8">
+            <div className="absolute top-5 left-0 w-full h-0.5 bg-muted -z-10" />
+            {STEPS.map((step) => (
+              <div key={step.id} className="flex flex-col items-center gap-2 bg-background/50 px-2">
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div 
+                        className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-all duration-300 ${
+                          currentStep >= step.id 
+                            ? "bg-primary text-primary-foreground scale-110 shadow-[0_0_15px_rgba(var(--primary),0.5)]" 
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {currentStep > step.id ? <CheckCircle2 className="w-5 h-5" /> : step.id}
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p className="text-xs max-w-[200px]">{step.tooltip}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+                <span className="text-[10px] font-medium uppercase tracking-tighter text-center max-w-[80px]">
+                  {step.title}
+                </span>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
