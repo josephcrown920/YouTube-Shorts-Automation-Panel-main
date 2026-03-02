@@ -112,6 +112,14 @@ Preferred communication style: Simple, everyday language.
 
 ## Security & Performance Notes
 
+### Rate Limiting
+- `express-rate-limit` applied globally and per-category in `server/index.ts`:
+  - General API: 200 requests per 15 minutes
+  - Auth endpoints (`/api/login`, `/api/auth`): 30 requests per 15 minutes
+  - AI endpoints (`/api/ai/`, `/api/chat`, `/api/greeting`): 10 requests per minute
+  - Upload endpoints (`/api/upload`): 20 requests per minute
+- Returns standard `RateLimit-*` headers, no legacy `X-RateLimit-*` headers
+
 ### Authentication
 - All API routes require `isAuthenticated` middleware (Replit Auth)
 - Only multer upload callbacks and the auth routes themselves are exempt
@@ -119,6 +127,10 @@ Preferred communication style: Simple, everyday language.
 ### Path Safety
 - Vault file operations use `sanitizeFilename()` to prevent path traversal attacks
 - Filenames are validated via `path.basename()` and checked for `..` sequences
+
+### Stripe Webhooks
+- Handles: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_succeeded`
+- Signature verification via `STRIPE_WEBHOOK_SECRET` when set
 
 ### Performance
 - All filesystem operations use async `fs/promises` (except multer destination callbacks which require sync per API)

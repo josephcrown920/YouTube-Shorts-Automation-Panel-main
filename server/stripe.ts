@@ -297,6 +297,20 @@ export function registerStripeRoutes(app: Express) {
           }).where(eq(users.stripeCustomerId, customerId));
           break;
         }
+        case "invoice.payment_succeeded": {
+          const invoice = event.data.object as Stripe.Invoice;
+          const customerId = invoice.customer as string;
+          if (invoice.subscription && customerId) {
+            const result = await db.update(users).set({
+              subscriptionStatus: "active",
+              stripeSubscriptionId: invoice.subscription as string,
+            }).where(eq(users.stripeCustomerId, customerId)).returning({ id: users.id });
+            if (result.length === 0) {
+              console.warn(`[webhook] invoice.payment_succeeded: no user found for customer ${customerId}`);
+            }
+          }
+          break;
+        }
         case "customer.subscription.deleted": {
           const subscription = event.data.object as Stripe.Subscription;
           const customerId = subscription.customer as string;

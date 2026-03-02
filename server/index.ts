@@ -3,6 +3,7 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import compression from "compression";
+import rateLimit from "express-rate-limit";
 
 const app = express();
 const httpServer = createServer(app);
@@ -14,6 +15,41 @@ declare module "http" {
 }
 
 app.use(compression());
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many requests, please try again later." },
+  skip: (req: any) => req.path === "/stripe/webhook" || req.originalUrl === "/api/stripe/webhook",
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { message: "Too many login attempts, please try again later." },
+});
+
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: { message: "AI rate limit reached, please wait a moment." },
+});
+
+const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: { message: "Upload rate limit reached, please wait." },
+});
+
+app.use("/api/", apiLimiter);
+app.use("/api/login", authLimiter);
+app.use("/api/auth", authLimiter);
+app.use("/api/ai/", aiLimiter);
+app.use("/api/chat", aiLimiter);
+app.use("/api/greeting", aiLimiter);
+app.use("/api/upload", uploadLimiter);
 
 app.use(
   express.json({
