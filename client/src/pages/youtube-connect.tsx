@@ -9,6 +9,15 @@ import { Youtube, CheckCircle2, XCircle, RefreshCw, Shield, Key, ExternalLink, U
 import { useState, useEffect } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
+interface YouTubeStatus {
+  connected: boolean;
+  hasClientSecrets: boolean;
+  channelInfo: {
+    connected: boolean;
+    expiresAt: string | null;
+  } | null;
+}
+
 const STEPS = [
   { id: 1, title: "Create Google Cloud Project", tooltip: "A project is your app's home on Google Cloud." },
   { id: 2, title: "Enable YouTube Data API", tooltip: "This API lets your app access YouTube features." },
@@ -33,26 +42,6 @@ export default function YouTubeConnectPage() {
       setCurrentStep(4);
     }
   }, [status?.hasClientSecrets]);
-
-  const connectMutation = useMutation({
-  connected: boolean;
-  hasClientSecrets: boolean;
-  channelInfo: {
-    connected: boolean;
-    expiresAt: string | null;
-  } | null;
-}
-
-export default function YouTubeConnectPage() {
-  const { toast } = useToast();
-  const [authCode, setAuthCode] = useState("");
-  const [authUrl, setAuthUrl] = useState("");
-  const [showCodeInput, setShowCodeInput] = useState(false);
-
-  const { data: status, isLoading, refetch } = useQuery<YouTubeStatus>({
-    queryKey: ["/api/youtube/status"],
-    refetchInterval: 10000
-  });
 
   const connectMutation = useMutation({
     mutationFn: async () => {
