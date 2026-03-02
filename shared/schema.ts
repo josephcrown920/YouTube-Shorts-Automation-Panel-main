@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -56,7 +56,9 @@ export const platformConnections = pgTable("platform_connections", {
   platformUsername: text("platform_username"),
   connected: boolean("connected").default(false),
   connectedAt: timestamp("connected_at"),
-});
+}, (table) => [
+  index("idx_platform_connections_user_id").on(table.userId),
+]);
 
 export const insertPlatformConnectionSchema = createInsertSchema(platformConnections).omit({ id: true });
 export type PlatformConnection = typeof platformConnections.$inferSelect;

@@ -89,3 +89,22 @@ Preferred communication style: Simple, everyday language.
 - `drizzle-orm` - Database ORM
 - `express` - HTTP server
 - `zod` - Runtime type validation
+
+## Security & Performance Notes
+
+### Authentication
+- All API routes require `isAuthenticated` middleware (Replit Auth)
+- Only multer upload callbacks and the auth routes themselves are exempt
+
+### Path Safety
+- Vault file operations use `sanitizeFilename()` to prevent path traversal attacks
+- Filenames are validated via `path.basename()` and checked for `..` sequences
+
+### Performance
+- All filesystem operations use async `fs/promises` (except multer destination callbacks which require sync per API)
+- Single shared OpenAI client (`openaiClient`) initialized at module level instead of per-request instantiation
+- Database index on `platform_connections.user_id` for efficient user-scoped queries
+
+### OpenAI Integration
+- Uses Replit AI Integration environment variables: `AI_INTEGRATIONS_OPENAI_API_KEY` and `AI_INTEGRATIONS_OPENAI_BASE_URL`
+- Shared across all AI endpoints: chat, preview, greeting, analytics suggestions
