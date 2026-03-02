@@ -132,7 +132,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     
     try {
       const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
       
       const brandingRows = await db.select().from(channelBranding).limit(1);
       const branding = brandingRows[0];
@@ -272,7 +275,10 @@ Respond in this exact JSON format:
 
     try {
       const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
 
       const systemPrompt = `You are the AI assistant for "NBA's YouTube Shorts Automation" - a SaaS platform that helps users automate YouTube Shorts uploads with AI-generated titles, descriptions, and scheduling.
 
@@ -327,7 +333,10 @@ If users ask about something unrelated to the platform, politely redirect them t
     const isReturning = req.body.isReturning;
     try {
       const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
 
       const prompt = isReturning
         ? `Generate a short, warm, personalized welcome-back greeting for a returning user named "${userName || "there"}" on "NBA's YouTube Shorts Automation" platform. Reference their continued content creation journey. Keep it to 1-2 sentences, be energetic and motivating. Don't use emojis.`
@@ -554,7 +563,10 @@ If users ask about something unrelated to the platform, politely redirect them t
       const lowVideos = [...uploaded].sort((a, b) => (a.views || 0) - (b.views || 0)).slice(0, 5);
 
       const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
 
       const prompt = `You are a YouTube Shorts growth strategist. Analyze this channel's performance data and give 5 specific, actionable content improvement tips.
 
