@@ -38,8 +38,16 @@ Preferred communication style: Simple, everyday language.
 - **File Monitoring**: Watchdog library for filesystem event detection
 - **Data Storage**: Pandas with CSV for metadata tracking
 
+### Video Upload Shortcuts
+- **Drag & Drop**: Reusable `VideoDropZone` component (`client/src/components/video-drop-zone.tsx`) with drag-and-drop, multi-file selection, and per-file progress bars via XHR
+- **iOS Photo Library**: Dedicated "Photo Library" button with `accept="video/mp4,video/quicktime,video/x-m4v,video/*"` triggers iOS photo picker directly
+- **Quick Upload on Home**: Home page has "Upload to Queue" and "Upload to Vault" shortcut buttons with inline drop zone
+- **Automation Page Upload**: "Add Videos" button on the automation page opens drop zone for direct queue upload
+- **Vault Bulk Actions**: "Send All to Queue" button, multi-select checkboxes, "Send Selected to Queue" — backed by `/api/vault/send-all-to-queue` endpoint
+- **Destinations**: "queue" uploads to `Raw_Videos/` (for automation), "vault" uploads to `Video_Vault/` (for storage)
+
 ### Data Flow
-1. Videos placed in `Raw_Videos/` folder trigger watchdog events
+1. Videos placed in `Raw_Videos/` folder trigger watchdog events (or uploaded via web UI drop zone)
 2. Python automation script processes videos (trim to 60s)
 3. OpenAI generates engaging titles and descriptions
 4. Processed videos uploaded to YouTube via Google API

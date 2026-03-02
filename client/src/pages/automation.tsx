@@ -7,6 +7,8 @@ import { Short } from "@shared/schema";
 import { Input } from "@/components/ui/input";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
+import { VideoDropZone } from "@/components/video-drop-zone";
 
 interface QueueItem {
   filename: string;
@@ -31,6 +33,7 @@ interface AutomationStatus {
 
 export default function AutomationPage() {
   const { toast } = useToast();
+  const [showUpload, setShowUpload] = useState(false);
 
   const { data: shorts, isLoading } = useQuery<Short[]>({
     queryKey: ["/api/shorts"],
@@ -125,6 +128,15 @@ export default function AutomationPage() {
           <p className="text-muted-foreground text-sm">NBA's YouTube Shorts Automation</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={() => setShowUpload(!showUpload)}
+            data-testid="button-toggle-upload"
+          >
+            <Upload className="w-4 h-4" />
+            {showUpload ? "Hide Upload" : "Add Videos"}
+          </Button>
           <div className="relative group">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -133,14 +145,6 @@ export default function AutomationPage() {
               data-testid="input-search"
             />
           </div>
-          <Button
-            variant="outline"
-            className="gap-2"
-            data-testid="button-filter"
-          >
-            <Filter className="w-4 h-4" />
-            Filter
-          </Button>
           <Button
             variant="secondary"
             className="font-bold uppercase tracking-widest px-4 gap-2"
@@ -176,6 +180,20 @@ export default function AutomationPage() {
         </div>
       </div>
 
+      {showUpload && (
+        <Card className="mb-6">
+          <CardContent className="pt-6">
+            <VideoDropZone
+              destination="queue"
+              onUploadComplete={() => {
+                queryClient.invalidateQueries({ queryKey: ["/api/queue"] });
+                queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+              }}
+            />
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {[
           { label: "Pending Queue", value: stats?.pending?.toString() || queue?.length?.toString() || "0", icon: Upload, color: "text-primary" },
@@ -204,7 +222,7 @@ export default function AutomationPage() {
                 <span className="font-bold uppercase tracking-widest text-sm">
                   Engine Status: {automationStatus.status.toUpperCase()}
                 </span>
-                {automationStatus.pid && (
+                {automationStatus.pid != null && (
                   <span className="text-muted-foreground text-xs font-mono">PID: {automationStatus.pid}</span>
                 )}
               </div>

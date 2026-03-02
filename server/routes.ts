@@ -53,17 +53,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   await setupAuth(app);
   registerAuthRoutes(app);
   registerStripeRoutes(app);
-  // Mobile Upload Endpoint
   app.post("/api/upload", isAuthenticated, upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
       return res.status(400).json({ message: "No video file provided" });
     }
-    console.log(`[Upload] Received video from mobile: ${req.file.filename}`);
+    console.log(`[Upload] Received video: ${req.file.filename}`);
     res.json({ 
       message: "Video uploaded successfully to Raw_Videos", 
       filename: req.file.filename 
     });
   });
+
 
   app.get("/api/shorts", isAuthenticated, async (_req, res) => {
     const shorts = await storage.getShorts();
@@ -449,6 +449,7 @@ If users ask about something unrelated to the platform, politely redirect them t
     });
   });
 
+
   app.delete("/api/vault/:filename", isAuthenticated, async (req, res) => {
     const safe = sanitizeFilename(req.params.filename);
     if (!safe) return res.status(400).json({ message: "Invalid filename" });
@@ -485,6 +486,33 @@ If users ask about something unrelated to the platform, politely redirect them t
       } else {
         res.status(500).json({ message: "Failed to send video to queue" });
       }
+    }
+  });
+
+  app.post("/api/vault/send-all-to-queue", isAuthenticated, async (_req, res) => {
+    const vaultDir = path.resolve(process.cwd(), "Video_Vault");
+    const rawDir = path.resolve(process.cwd(), "Raw_Videos");
+    try {
+      await fsPromises.mkdir(rawDir, { recursive: true });
+      await fsPromises.mkdir(vaultDir, { recursive: true });
+      const entries = await fsPromises.readdir(vaultDir);
+      const videoExts = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv"];
+      const videos = entries.filter(f => videoExts.includes(path.extname(f).toLowerCase()));
+      let sent = 0;
+      for (const file of videos) {
+        const src = path.join(vaultDir, file);
+        const dest = path.join(rawDir, file);
+        try {
+          await fsPromises.copyFile(src, dest);
+          sent++;
+        } catch {
+          console.error(`[Vault] Failed to copy ${file} to queue`);
+        }
+      }
+      res.json({ success: true, message: `${sent} video(s) sent to queue`, sent });
+    } catch (error) {
+      console.error("Bulk send-to-queue error:", error);
+      res.status(500).json({ message: "Failed to send videos to queue" });
     }
   });
 

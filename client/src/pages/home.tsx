@@ -1,10 +1,14 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Youtube, BarChart3, Zap, Share2, Settings } from "lucide-react";
+import { Youtube, BarChart3, Zap, Share2, Settings, Upload, FolderOpen, Smartphone } from "lucide-react";
 import { Link } from "wouter";
 import { AIGreeting } from "@/components/ai-greeting";
+import { useState } from "react";
+import { VideoDropZone } from "@/components/video-drop-zone";
 
 export default function Home() {
+  const [quickUpload, setQuickUpload] = useState<"queue" | "vault" | null>(null);
+
   return (
     <div className="min-h-screen w-full bg-background text-foreground p-4 font-sans">
       <div className="max-w-3xl mx-auto">
@@ -99,15 +103,45 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <div className="mb-10 flex items-center gap-4 p-4 bg-primary/5 border border-primary/20 rounded-md flex-wrap">
-          <div className="bg-primary/10 p-3 rounded-full">
-            <Share2 className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h4 className="font-bold text-sm">Mobile Automation Link</h4>
-            <p className="text-muted-foreground text-xs">Use the built-in iOS/Android shortcut to share videos directly to NBA's YouTube Shorts Automation.</p>
-          </div>
-        </div>
+        <Card className="mb-8">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm uppercase tracking-widest text-muted-foreground">Quick Upload</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground text-xs mb-4">
+              Upload videos straight from your phone gallery or desktop. Drag & drop or tap to browse.
+            </p>
+            <div className="flex gap-3 flex-wrap mb-4">
+              <Button
+                variant={quickUpload === "queue" ? "default" : "outline"}
+                onClick={() => setQuickUpload(quickUpload === "queue" ? null : "queue")}
+                data-testid="button-quick-to-queue"
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Upload to Queue
+              </Button>
+              <Button
+                variant={quickUpload === "vault" ? "default" : "outline"}
+                onClick={() => setQuickUpload(quickUpload === "vault" ? null : "vault")}
+                data-testid="button-quick-to-vault"
+              >
+                <FolderOpen className="w-4 h-4 mr-2" />
+                Upload to Vault
+              </Button>
+            </div>
+            {quickUpload && (
+              <VideoDropZone destination={quickUpload} />
+            )}
+            {!quickUpload && (
+              <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-md border border-border">
+                <Smartphone className="w-5 h-5 text-primary shrink-0" />
+                <p className="text-xs text-muted-foreground">
+                  On iPhone/Android, tap the upload buttons above to pick videos from your photo library. Files go straight to the automation pipeline.
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="flex gap-4">
           <Link href="/automation" className="flex-1">
