@@ -55,7 +55,10 @@ export function AppSidebar() {
           <div className="bg-primary p-1.5 rounded-md">
             <Youtube className="w-5 h-5 text-primary-foreground" />
           </div>
-          <span className="font-bold tracking-tight text-sm">NBA's Shorts Automation</span>
+          <div className="flex flex-col">
+            <span className="font-bold tracking-tight text-[11px] leading-tight">YouTube Shorts Automation for Creators</span>
+            <span className="text-[8px] text-muted-foreground/30 tracking-wide">by NBA Josh</span>
+          </div>
         </div>
       </SidebarHeader>
       <SidebarContent>

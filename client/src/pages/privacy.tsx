@@ -10,7 +10,7 @@ export default function PrivacyPage() {
       </div>
       <p className="text-muted-foreground text-sm">Last updated: March 2, 2026</p>
       <p className="text-sm text-muted-foreground">
-        NBA's YouTube Shorts Automation ("we," "us," or "our") operates a web-based service that automates
+        YouTube Shorts Automation for Creators ("we," "us," or "our") operates a web-based service that automates
         YouTube Shorts video uploads with AI-generated metadata. This Privacy Policy describes how we collect,
         use, store, and protect your information when you use our service.
       </p>
@@ -87,7 +87,7 @@ export default function PrivacyPage() {
           <div className="mt-4 p-3 bg-primary/5 border border-primary/20 rounded-md">
             <p className="font-medium text-foreground text-sm">Google API Services Limited Use Disclosure</p>
             <p className="mt-2">
-              NBA's YouTube Shorts Automation's use and transfer to any other app of information received from
+              YouTube Shorts Automation for Creators' use and transfer to any other app of information received from
               Google APIs will adhere to the{" "}
               <a href="https://developers.google.com/terms/api-services-user-data-policy" className="text-primary underline" target="_blank" rel="noopener noreferrer">
                 Google API Services User Data Policy
@@ -100,7 +100,7 @@ export default function PrivacyPage() {
           <p>You can revoke our access to your YouTube account at any time by:</p>
           <ul className="list-disc pl-5 space-y-1">
             <li>Clicking "Disconnect YouTube" in the YouTube Connect page within our app</li>
-            <li>Visiting your <a href="https://myaccount.google.com/permissions" className="text-primary underline" target="_blank" rel="noopener noreferrer">Google Account Permissions</a> page and removing "NBA's YouTube Shorts Automation"</li>
+            <li>Visiting your <a href="https://myaccount.google.com/permissions" className="text-primary underline" target="_blank" rel="noopener noreferrer">Google Account Permissions</a> page and removing "YouTube Shorts Automation for Creators"</li>
           </ul>
           <p>When you revoke access, all stored YouTube tokens are deleted from our servers and we can no longer upload videos or access data on your behalf.</p>
         </CardContent>
@@ -216,7 +216,7 @@ export default function PrivacyPage() {
       </Card>
 
       <p className="text-xs text-muted-foreground text-center pb-6">
-        NBA's YouTube Shorts Automation · Privacy Policy · Effective March 2, 2026
+        YouTube Shorts Automation for Creators · Privacy Policy · Effective March 2, 2026
       </p>
     </div>
   );

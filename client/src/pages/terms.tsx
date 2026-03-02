@@ -10,7 +10,7 @@ export default function TermsPage() {
       </div>
       <p className="text-muted-foreground text-sm">Last updated: March 2, 2026</p>
       <p className="text-sm text-muted-foreground">
-        Please read these Terms of Service ("Terms") carefully before using NBA's YouTube Shorts Automation
+        Please read these Terms of Service ("Terms") carefully before using YouTube Shorts Automation for Creators
         ("the Service"). By accessing or using the Service, you agree to be bound by these Terms.
       </p>
 
@@ -19,7 +19,7 @@ export default function TermsPage() {
           <CardTitle className="text-base">1. Description of Service</CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground space-y-2">
-          <p>NBA's YouTube Shorts Automation is a web-based platform that helps content creators automate YouTube Shorts uploads. The Service includes:</p>
+          <p>YouTube Shorts Automation for Creators is a web-based platform that helps content creators automate YouTube Shorts uploads. The Service includes:</p>
           <ul className="list-disc pl-5 space-y-1">
             <li>Video upload and storage (Video Vault)</li>
             <li>AI-powered title and description generation using OpenAI</li>
@@ -151,7 +151,7 @@ export default function TermsPage() {
           <CardTitle className="text-base">9. Limitation of Liability</CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground space-y-2">
-          <p>To the maximum extent permitted by applicable law, NBA's YouTube Shorts Automation and its operators shall not be liable for:</p>
+          <p>To the maximum extent permitted by applicable law, YouTube Shorts Automation for Creators and its operators shall not be liable for:</p>
           <ul className="list-disc pl-5 space-y-1">
             <li>Any indirect, incidental, special, or consequential damages</li>
             <li>Loss of profits, data, or business opportunities</li>
@@ -197,7 +197,7 @@ export default function TermsPage() {
       </Card>
 
       <p className="text-xs text-muted-foreground text-center pb-6">
-        NBA's YouTube Shorts Automation · Terms of Service · Effective March 2, 2026
+        YouTube Shorts Automation for Creators · Terms of Service · Effective March 2, 2026
       </p>
     </div>
   );

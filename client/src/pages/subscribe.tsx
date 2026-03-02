@@ -1,12 +1,25 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Youtube, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark } from "lucide-react";
+import { Youtube, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark, MapPin } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { startTrial, useSubscription } from "@/hooks/use-subscription";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery } from "@tanstack/react-query";
+
+interface GeoPricing {
+  countryCode: string;
+  region: string;
+  currency: string;
+  amount: number;
+  symbol: string;
+  display: string;
+  cryptoAmount: string;
+  storiesAmount: number;
+  storiesDisplay: string;
+}
 
 function TrialCountdown({ endsAt }: { endsAt: string }) {
   const [remaining, setRemaining] = useState(0);
@@ -48,7 +61,7 @@ function TrialCountdown({ endsAt }: { endsAt: string }) {
 
 const CRYPTO_WALLET = "0x6e5aac1641aa495d3cd2508f0704bcc70986e47b";
 
-function CryptoPaymentCard() {
+function CryptoPaymentCard({ pricing }: { pricing: GeoPricing | undefined }) {
   const [copied, setCopied] = useState(false);
   const [txHash, setTxHash] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -107,7 +120,7 @@ function CryptoPaymentCard() {
           <Wallet className="w-5 h-5" />
           Pay with Crypto
         </CardTitle>
-        <p className="text-muted-foreground text-xs mt-1">Send $5 in USDC or USDT to the address below</p>
+        <p className="text-muted-foreground text-xs mt-1">Send {pricing?.cryptoAmount || "$5"} in USDC or USDT to the address below</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
@@ -153,14 +166,14 @@ function CryptoPaymentCard() {
         </Button>
 
         <p className="text-center text-muted-foreground text-[10px]">
-          Send exactly $5 in USDC or USDT on Ethereum (ERC-20) network. Your subscription will be activated after verification.
+          Send exactly {pricing?.cryptoAmount || "$5"} in USDC or USDT on Ethereum (ERC-20) network. Your subscription will be activated after verification.
         </p>
       </CardContent>
     </Card>
   );
 }
 
-function BankTransferCard() {
+function BankTransferCard({ pricing }: { pricing: GeoPricing | undefined }) {
   const [senderName, setSenderName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -212,7 +225,7 @@ function BankTransferCard() {
           <Landmark className="w-5 h-5" />
           Bank Transfer (Nigeria)
         </CardTitle>
-        <p className="text-muted-foreground text-xs mt-1">Send NGN equivalent of $5 to the account below</p>
+        <p className="text-muted-foreground text-xs mt-1">Send NGN equivalent of {pricing?.display || "$5"} to the account below</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-3">
@@ -263,11 +276,22 @@ function BankTransferCard() {
   );
 }
 
+const REGION_LABELS: Record<string, string> = {
+  africa: "Africa",
+  asia: "Asia",
+  south_america: "Latin America",
+  europe: "Europe",
+  north_america: "North America",
+  oceania: "Oceania",
+  default: "Standard",
+};
+
 export default function SubscribePage() {
   const [trialLoading, setTrialLoading] = useState(false);
   const { user } = useAuth();
   const { trialActive, trialEndsAt, trialExpired, trialStartedAt } = useSubscription();
   const { toast } = useToast();
+  const { data: pricing } = useQuery<GeoPricing>({ queryKey: ["/api/geo-pricing"] });
 
   const handleStartTrial = async () => {
     setTrialLoading(true);
@@ -306,8 +330,8 @@ export default function SubscribePage() {
           </h1>
           <p className="text-muted-foreground text-sm">
             {hasUsedTrial
-              ? "Subscribe to unlock NBA's YouTube Shorts Automation."
-              : "Try NBA's YouTube Shorts Automation free for 30 minutes!"}
+              ? "Subscribe to unlock YouTube Shorts Automation for Creators."
+              : "Try YouTube Shorts Automation for Creators free for 30 minutes!"}
           </p>
         </div>
 
@@ -351,11 +375,17 @@ export default function SubscribePage() {
 
         <Card>
           <CardHeader className="text-center pb-2">
-            <CardTitle className="text-lg">NBA's YouTube Shorts Automation - Monthly</CardTitle>
+            <CardTitle className="text-lg">YouTube Shorts Automation - Monthly</CardTitle>
             <div className="flex items-baseline justify-center gap-1 mt-2">
-              <span className="text-4xl font-bold">$5</span>
+              <span className="text-4xl font-bold">{pricing?.display || "$5"}</span>
               <span className="text-muted-foreground text-sm">/month</span>
             </div>
+            {pricing && pricing.region !== "default" && pricing.region !== "north_america" && (
+              <div className="flex items-center justify-center gap-1 mt-1">
+                <MapPin className="w-3 h-3 text-muted-foreground" />
+                <span className="text-xs text-muted-foreground">{REGION_LABELS[pricing.region] || pricing.region} pricing</span>
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             <ul className="space-y-3 mb-4">
@@ -372,9 +402,9 @@ export default function SubscribePage() {
           </CardContent>
         </Card>
 
-        <CryptoPaymentCard />
+        <CryptoPaymentCard pricing={pricing} />
 
-        <BankTransferCard />
+        <BankTransferCard pricing={pricing} />
 
         <div className="text-center space-y-1">
           <div className="flex items-center justify-center gap-3">

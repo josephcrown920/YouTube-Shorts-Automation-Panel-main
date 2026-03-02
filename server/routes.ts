@@ -282,7 +282,7 @@ Respond in this exact JSON format:
 
     try {
 
-      const systemPrompt = `You are the AI assistant for "NBA's YouTube Shorts Automation" - a SaaS platform that helps users automate YouTube Shorts uploads with AI-generated titles, descriptions, and scheduling.
+      const systemPrompt = `You are the AI assistant for "YouTube Shorts Automation for Creators" - a SaaS platform that helps users automate YouTube Shorts uploads with AI-generated titles, descriptions, and scheduling.
 
 Your role:
 - Help users understand how to use the platform
@@ -335,8 +335,8 @@ If users ask about something unrelated to the platform, politely redirect them t
     const isReturning = req.body.isReturning;
     try {
       const prompt = isReturning
-        ? `Generate a short, warm, personalized welcome-back greeting for a returning user named "${userName || "there"}" on "NBA's YouTube Shorts Automation" platform. Reference their continued content creation journey. Keep it to 1-2 sentences, be energetic and motivating. Don't use emojis.`
-        : `Generate a short, exciting welcome greeting for a brand new user named "${userName || "there"}" who just joined "NBA's YouTube Shorts Automation" platform. Make them feel excited about automating their YouTube Shorts. Keep it to 1-2 sentences, be energetic and encouraging. Don't use emojis.`;
+        ? `Generate a short, warm, personalized welcome-back greeting for a returning user named "${userName || "there"}" on "YouTube Shorts Automation for Creators" platform. Reference their continued content creation journey. Keep it to 1-2 sentences, be energetic and motivating. Don't use emojis.`
+        : `Generate a short, exciting welcome greeting for a brand new user named "${userName || "there"}" who just joined "YouTube Shorts Automation for Creators" platform. Make them feel excited about automating their YouTube Shorts. Keep it to 1-2 sentences, be energetic and encouraging. Don't use emojis.`;
 
       const response = await openaiClient.chat.completions.create({
         model: "gpt-4o-mini",
@@ -349,14 +349,14 @@ If users ask about something unrelated to the platform, politely redirect them t
 
       const greeting = response.choices[0]?.message?.content || (isReturning
         ? `Welcome back, ${userName || "there"}! Ready to create more amazing Shorts?`
-        : `Welcome to NBA's YouTube Shorts Automation, ${userName || "there"}! Let's start creating viral content.`);
+        : `Welcome to YouTube Shorts Automation for Creators, ${userName || "there"}! Let's start creating viral content.`);
 
       res.json({ greeting });
     } catch (error: any) {
       console.error("Greeting AI error:", error);
       const fallback = isReturning
         ? `Welcome back, ${userName || "there"}! Great to see you again.`
-        : `Welcome to NBA's YouTube Shorts Automation, ${userName || "there"}! Let's get started.`;
+        : `Welcome to YouTube Shorts Automation for Creators, ${userName || "there"}! Let's get started.`;
       res.json({ greeting: fallback });
     }
   });
