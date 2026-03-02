@@ -377,9 +377,14 @@ export default function SubscribePage() {
         <BankTransferCard />
 
         <div className="text-center space-y-1">
-          <a href="/privacy" className="text-xs text-muted-foreground hover:underline block">
-            Privacy Policy
-          </a>
+          <div className="flex items-center justify-center gap-3">
+            <a href="/privacy" className="text-xs text-muted-foreground hover:underline">
+              Privacy Policy
+            </a>
+            <a href="/terms" className="text-xs text-muted-foreground hover:underline">
+              Terms of Service
+            </a>
+          </div>
           <a href="/api/logout" className="text-xs text-muted-foreground hover:underline block">
             Sign out
           </a>

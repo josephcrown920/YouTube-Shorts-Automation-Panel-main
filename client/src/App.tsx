@@ -14,6 +14,7 @@ import SubscribePage from "@/pages/subscribe";
 import AdminPage from "@/pages/admin";
 import ContactPage from "@/pages/contact";
 import PrivacyPage from "@/pages/privacy";
+import TermsPage from "@/pages/terms";
 import BrandingPage from "@/pages/branding";
 import VaultPage from "@/pages/vault";
 import StoriesPage from "@/pages/stories";
@@ -24,6 +25,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Loader2, Timer } from "lucide-react";
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 
 function Router() {
   return (
@@ -36,6 +38,7 @@ function Router() {
       <Route path="/admin" component={AdminPage} />
       <Route path="/contact" component={ContactPage} />
       <Route path="/privacy" component={PrivacyPage} />
+      <Route path="/terms" component={TermsPage} />
       <Route path="/branding" component={BrandingPage} />
       <Route path="/vault" component={VaultPage} />
       <Route path="/stories" component={StoriesPage} />
@@ -95,9 +98,28 @@ function AuthenticatedApp() {
   );
 }
 
+function PublicRoutes() {
+  return (
+    <Switch>
+      <Route path="/privacy" component={PrivacyPage} />
+      <Route path="/terms" component={TermsPage} />
+      <Route path="/contact" component={ContactPage} />
+      <Route>{null}</Route>
+    </Switch>
+  );
+}
+
 function AppContent() {
   const { isLoading: authLoading, isAuthenticated } = useAuth();
   const { hasAccess, isLoading: subLoading } = useSubscription();
+  const [location] = useLocation();
+
+  const publicPaths = ["/privacy", "/terms", "/contact"];
+  const isPublicPage = publicPaths.includes(location);
+
+  if (isPublicPage) {
+    return <PublicRoutes />;
+  }
 
   if (authLoading || (isAuthenticated && subLoading)) {
     return (

@@ -53,6 +53,18 @@ Preferred communication style: Simple, everyday language.
 4. Processed videos uploaded to YouTube via Google API
 5. Metadata stored in CSV file under `AI_Processed/Metadata_CSV/`
 
+### Public Pages (No Auth Required)
+- `/privacy` — Full privacy policy with Google API Services Limited Use Disclosure
+- `/terms` — Terms of Service covering YouTube API usage, payments, content responsibilities
+- `/contact` — Contact form accessible to anyone (authenticated or not)
+- These pages are routed via `PublicRoutes` in `App.tsx` and bypass the auth/subscription gate
+
+### Google API Verification Readiness
+- Privacy policy includes: Limited Use disclosure, YouTube API scopes listed, data handling details, token storage description, revocation instructions, data retention/deletion policy, children's privacy section
+- Terms of Service links to YouTube Terms and Google Privacy Policy
+- OAuth scopes requested: `youtube.upload`, `youtube.readonly`, `youtube.force-ssl`
+- Contact page is publicly accessible for Google reviewers
+
 ### Authentication
 - **Replit Auth**: OpenID Connect-based authentication supporting Google, GitHub, X, Apple, and email/password sign-in
 - **Session Management**: PostgreSQL-backed sessions with express-session and connect-pg-simple

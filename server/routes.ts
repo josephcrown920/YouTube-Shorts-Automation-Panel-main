@@ -266,14 +266,13 @@ Respond in this exact JSON format:
     }
   });
 
-  app.post("/api/contact", isAuthenticated, async (req: any, res: Response) => {
-    const { subject, message } = req.body;
+  app.post("/api/contact", async (req: any, res: Response) => {
+    const { email, subject, message } = req.body;
     if (!subject || !message) {
       return res.status(400).json({ message: "Subject and message are required" });
     }
-    const userId = req.user.claims.sub;
-    const [user] = await db.select().from(users).where(eq(users.id, userId));
-    console.log(`[Contact] From: ${user?.email || userId} | Subject: ${subject} | Message: ${message}`);
+    const senderEmail = email || req.user?.claims?.sub || "anonymous";
+    console.log(`[Contact] From: ${senderEmail} | Subject: ${subject} | Message: ${message}`);
     res.json({ success: true });
   });
 

@@ -10,7 +10,7 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown, Mail, Shield, Palette, FolderOpen, Layers } from "lucide-react";
+import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown, Mail, Shield, FileText, Palette, FolderOpen, Layers } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -32,6 +32,7 @@ const secondaryItems = [
   { title: "Settings", icon: Settings, url: "/settings" },
   { title: "Contact Us", icon: Mail, url: "/contact" },
   { title: "Privacy Policy", icon: Shield, url: "/privacy" },
+  { title: "Terms of Service", icon: FileText, url: "/terms" },
 ];
 
 export function AppSidebar() {

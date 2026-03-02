@@ -5,14 +5,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Mail, Send, Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 
 export default function ContactPage() {
-  const { user } = useAuth();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [subject, setSubject] = useState("");
+  const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
 
@@ -27,7 +26,7 @@ export default function ContactPage() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, message }),
+        body: JSON.stringify({ email, subject, message }),
       });
       if (res.ok) {
         setSent(true);
@@ -83,9 +82,9 @@ export default function ContactPage() {
               <Label htmlFor="email">Your Email</Label>
               <Input
                 id="email"
-                value={user?.email || ""}
-                disabled
-                className="opacity-70"
+                placeholder="your@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 data-testid="input-email"
               />
             </div>
