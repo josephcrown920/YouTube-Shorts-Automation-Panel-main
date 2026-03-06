@@ -149,41 +149,50 @@ def generate_title_hook(filename):
             messages=[
                 {
                     "role": "system",
-                    "content": """You are an elite YouTube Shorts SEO strategist and viral content expert. Your ONLY goal is to MAXIMIZE views, impressions, and click-through rate (CTR). You understand the YouTube algorithm deeply.
+                    "content": """You are an elite YouTube Shorts SEO strategist. Your goal is to MAXIMIZE views and CTR.
 
-TITLE RULES (critical for CTR):
-- Start with a POWER HOOK: "Wait for it...", "Nobody expected this", "POV:", "When you..."
-- Use CURIOSITY GAPS that force clicks
-- Include 1-2 HIGH-VOLUME search keywords naturally
-- Use CAPS on 1-2 words for emphasis (e.g., "This is INSANE")
-- Keep under 50 characters for mobile optimization
-- Use numbers when possible ("3 seconds in...", "Watch until 0:45")
+CRITICAL RULES:
+- Return ONLY valid JSON with "title" and "description" keys
+- The title must be PLAIN TEXT only — no markdown, no bold, no asterisks, no labels like "TITLE:" or "**TITLE:**"
+- The title IS the hook itself, not a label followed by a hook
+- Keep title under 50 characters
+- Use CAPS on 1-2 words for emphasis
+- Start with power hooks: "Wait for it...", "Nobody expected this", "POV:", "When you..."
 
-DESCRIPTION RULES (critical for SEO):
-- First line: Hook that expands on the title
-- Second line: 3-5 long-tail keywords in a natural sentence
-- Third line: Call to action ("Follow for more", "Save this")
-- Include 8-12 strategic hashtags:
-  * 3-4 MEGA hashtags: #shorts #viral #trending #fyp
-  * 3-4 NICHE hashtags for the content category
-  * 2-4 MICRO hashtags for targeted discovery
+DESCRIPTION RULES:
+- Plain text only — no markdown formatting
+- First line: Hook expanding on the title
+- Include 3-5 long-tail keywords naturally
+- Add call to action
+- Include 8-12 hashtags (mix of mega, niche, micro)
 - Last line: Most searchable keyword phrase
 
-Match the channel's branding style if provided."""
+Match the channel's branding style if provided.
+
+EXAMPLE of correct output:
+{"title": "Wait for it... THIS is INSANE", "description": "You won't believe what happens next..."}
+
+WRONG output (never do this):
+{"title": "**TITLE:** Wait for it...", "description": "..."}"""
                 },
                 {
                     "role": "user",
-                    "content": f"Generate a high-CTR YouTube Shorts title (max 50 chars) and a fully SEO-optimized description with hashtag strategy for a video named: {filename}.{branding_context}\n\nFormat: TITLE\\n\\nDESCRIPTION"
+                    "content": f"Generate a YouTube Shorts title and description for a video named: {filename}.{branding_context}\n\nRespond with JSON only: {{\"title\": \"...\", \"description\": \"...\"}}"
                 }
             ],
-            max_tokens=300
+            max_tokens=300,
+            response_format={"type": "json_object"}
         )
         
-        text = response.choices[0].message.content.strip()
-        parts = text.split("\n\n", 1)
+        import json as json_mod
+        result = json_mod.loads(response.choices[0].message.content.strip())
         
-        title = parts[0].strip().strip('"').strip("'")[:50]
-        description = parts[1].strip() if len(parts) > 1 else ""
+        title = result.get("title", "Check out this short!").strip()
+        title = title.replace("**TITLE:**", "").replace("**TITLE**:", "").replace("TITLE:", "").replace("**", "").strip()
+        title = title.strip('"').strip("'")[:50]
+        
+        description = result.get("description", f"Video: {filename} #shorts #viral").strip()
+        description = description.replace("**DESCRIPTION:**", "").replace("**DESCRIPTION**:", "").replace("DESCRIPTION:", "").replace("**", "").strip()
         
         if "#shorts" not in description.lower():
             description += "\n\n#shorts #viral #trending #fyp"
@@ -333,15 +342,9 @@ class NewVideoHandler(FileSystemEventHandler):
         if not filename.endswith((".mp4", ".mov", ".avi", ".mkv")):
             return
 
-        # Check if already in CSV (Cycling logic: check last upload time)
         if any(df['filename'] == os.path.basename(filepath)):
-            row = df[df['filename'] == os.path.basename(filepath)].iloc[-1]
-            last_upload = pd.to_datetime(row['upload_time'])
-            days_since = (datetime.now() - last_upload).days
-            
-            # Cooldown period: 14 days for re-upload
-            if days_since < 14:
-                return
+            print(f"Skipping {os.path.basename(filepath)} — already uploaded (duplicate prevention)", flush=True)
+            return
 
         self.processing.add(filepath)
         try:
