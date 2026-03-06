@@ -91,6 +91,8 @@ Preferred communication style: Simple, everyday language.
 ### APIs and Services
 - **OpenAI API**: Used for AI-generated titles and descriptions (requires `OPENAI_API_KEY` environment variable)
 - **Google YouTube Data API v3**: Handles video uploads to YouTube (requires `GOOGLE_CREDENTIALS_JSON` environment variable with OAuth 2.0 credentials)
+- **Flutterwave**: Payment processing (requires `FLUTTERWAVE_SECRET_KEY`, optional `FLUTTERWAVE_WEBHOOK_HASH`)
+- **Paystack**: Payment processing (requires `PAYSTACK_SECRET_KEY`)
 
 ### Database
 - **PostgreSQL**: Uses Drizzle ORM with PostgreSQL dialect (requires `DATABASE_URL` environment variable)
@@ -128,9 +130,15 @@ Preferred communication style: Simple, everyday language.
 - Vault file operations use `sanitizeFilename()` to prevent path traversal attacks
 - Filenames are validated via `path.basename()` and checked for `..` sequences
 
-### Stripe Webhooks
-- Handles: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_succeeded`
-- Signature verification via `STRIPE_WEBHOOK_SECRET` when set
+### Payment Providers (Flutterwave + Paystack)
+- Stripe fully removed; replaced with Flutterwave and Paystack
+- Flutterwave: REST API via `https://api.flutterwave.com/v3/`, callback + webhook verification
+- Paystack: REST API via `https://api.paystack.co/`, callback + HMAC-SHA512 webhook signature
+- Both providers auto-activate subscriptions on successful payment verification
+- Nigerian users get NGN pricing through Paystack (at ~1600 NGN/$1 rate)
+- Payment routes: `/api/subscription/pay-with-flutterwave`, `/api/subscription/pay-with-paystack`
+- Webhooks: `/api/payment/flutterwave/webhook`, `/api/payment/paystack/webhook`
+- DB columns: `payment_provider` and `payment_reference` track which provider processed the payment
 
 ### Performance
 - All filesystem operations use async `fs/promises` (except multer destination callbacks which require sync per API)

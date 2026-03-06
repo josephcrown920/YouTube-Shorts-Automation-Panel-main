@@ -24,6 +24,8 @@ export const users = pgTable("users", {
   role: varchar("role").default("user"),
   stripeCustomerId: varchar("stripe_customer_id"),
   stripeSubscriptionId: varchar("stripe_subscription_id"),
+  paymentProvider: varchar("payment_provider"),
+  paymentReference: varchar("payment_reference"),
   subscriptionStatus: varchar("subscription_status").default("inactive"),
   storiesAddon: boolean("stories_addon").default(false),
   storiesAddonStatus: varchar("stories_addon_status").default("inactive"),

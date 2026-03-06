@@ -55,7 +55,7 @@ export default function TermsPage() {
           <p><strong className="text-foreground">Free Trial:</strong> New users receive a 30-minute free trial with full access to all features. No payment is required to start the trial.</p>
           <p><strong className="text-foreground">Monthly Subscription:</strong> After the trial, access requires a $5/month subscription. Payment can be made via:</p>
           <ul className="list-disc pl-5 space-y-1">
-            <li>Credit/debit card through Stripe</li>
+            <li>Credit/debit card through Flutterwave or Paystack</li>
             <li>Cryptocurrency (USDC/USDT on ERC-20 network)</li>
             <li>Bank transfer (Nigeria — UBA)</li>
           </ul>
@@ -141,7 +141,7 @@ export default function TermsPage() {
             <li>Scheduled maintenance and updates</li>
             <li>Technical issues beyond our control</li>
             <li>YouTube API downtime or rate limiting</li>
-            <li>Third-party service outages (OpenAI, Stripe, Replit)</li>
+            <li>Third-party service outages (OpenAI, Flutterwave, Paystack, Replit)</li>
           </ul>
         </CardContent>
       </Card>

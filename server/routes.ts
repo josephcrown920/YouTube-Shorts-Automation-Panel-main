@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
-import { registerStripeRoutes } from "./stripe";
+import { registerPaymentRoutes } from "./payments";
 import { db } from "./db";
 import { users, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
 import { eq } from "drizzle-orm";
@@ -52,7 +52,7 @@ const upload = multer({
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   await setupAuth(app);
   registerAuthRoutes(app);
-  registerStripeRoutes(app);
+  registerPaymentRoutes(app);
   app.post("/api/upload", isAuthenticated, upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
       return res.status(400).json({ message: "No video file provided" });

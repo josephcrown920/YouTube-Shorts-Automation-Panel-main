@@ -5,7 +5,6 @@ interface SubscriptionStatus {
   isAdmin: boolean;
   subscriptionStatus: string;
   hasAccess: boolean;
-  stripeCustomerId: string | null;
   trialActive: boolean;
   trialEndsAt: string | null;
   trialExpired: boolean;
@@ -47,16 +46,4 @@ export async function startTrial(): Promise<{ trialActive: boolean; trialEndsAt:
   const data = await res.json();
   queryClient.invalidateQueries({ queryKey: ["/api/subscription/status"] });
   return data;
-}
-
-export async function createCheckout(): Promise<string> {
-  const res = await apiRequest("POST", "/api/subscription/create-checkout");
-  const data = await res.json();
-  return data.url;
-}
-
-export async function openPortal(): Promise<string> {
-  const res = await apiRequest("POST", "/api/subscription/portal");
-  const data = await res.json();
-  return data.url;
 }

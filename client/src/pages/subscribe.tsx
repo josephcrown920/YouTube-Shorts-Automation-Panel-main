@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Youtube, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark, MapPin } from "lucide-react";
+import { Youtube, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark, MapPin, CreditCard } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,6 +8,7 @@ import { startTrial, useSubscription } from "@/hooks/use-subscription";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 
 interface GeoPricing {
   countryCode: string;
@@ -56,6 +57,117 @@ function TrialCountdown({ endsAt }: { endsAt: string }) {
       </div>
       <p className="text-muted-foreground text-xs mt-2">Time remaining to test the app</p>
     </div>
+  );
+}
+
+function FlutterwavePayButton({ pricing }: { pricing: GeoPricing | undefined }) {
+  const [loading, setLoading] = useState(false);
+  const { toast } = useToast();
+
+  const handlePay = async () => {
+    setLoading(true);
+    try {
+      const res = await apiRequest("POST", "/api/subscription/pay-with-flutterwave");
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        toast({ title: "Could not start payment", description: data.message, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Something went wrong", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader className="text-center pb-2">
+        <CardTitle className="text-lg flex items-center justify-center gap-2">
+          <CreditCard className="w-5 h-5" />
+          Pay with Flutterwave
+        </CardTitle>
+        <p className="text-muted-foreground text-xs mt-1">
+          Cards, mobile money, bank transfer & more
+        </p>
+      </CardHeader>
+      <CardContent>
+        <Button
+          className="w-full"
+          size="lg"
+          onClick={handlePay}
+          disabled={loading}
+          data-testid="button-pay-flutterwave"
+        >
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <CreditCard className="w-4 h-4 mr-2" />
+          )}
+          {loading ? "Redirecting..." : `Pay ${pricing?.display || "$5"}/month`}
+        </Button>
+        <p className="text-center text-muted-foreground text-[10px] mt-3">
+          Secure payment via Flutterwave. Supports cards, mobile money, USSD, and bank transfers.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PaystackPayButton({ pricing }: { pricing: GeoPricing | undefined }) {
+  const [loading, setLoading] = useState(false);
+  const { toast } = useToast();
+
+  const handlePay = async () => {
+    setLoading(true);
+    try {
+      const res = await apiRequest("POST", "/api/subscription/pay-with-paystack");
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        toast({ title: "Could not start payment", description: data.message, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Something went wrong", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader className="text-center pb-2">
+        <CardTitle className="text-lg flex items-center justify-center gap-2">
+          <CreditCard className="w-5 h-5" />
+          Pay with Paystack
+        </CardTitle>
+        <p className="text-muted-foreground text-xs mt-1">
+          Cards, bank transfer, USSD & mobile money
+        </p>
+      </CardHeader>
+      <CardContent>
+        <Button
+          className="w-full"
+          size="lg"
+          variant="outline"
+          onClick={handlePay}
+          disabled={loading}
+          data-testid="button-pay-paystack"
+        >
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <CreditCard className="w-4 h-4 mr-2" />
+          )}
+          {loading ? "Redirecting..." : `Pay ${pricing?.display || "$5"}/month`}
+        </Button>
+        <p className="text-center text-muted-foreground text-[10px] mt-3">
+          Secure payment via Paystack. Popular in Nigeria, Ghana, Kenya & South Africa.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -401,6 +513,10 @@ export default function SubscribePage() {
             </p>
           </CardContent>
         </Card>
+
+        <FlutterwavePayButton pricing={pricing} />
+
+        <PaystackPayButton pricing={pricing} />
 
         <CryptoPaymentCard pricing={pricing} />
 

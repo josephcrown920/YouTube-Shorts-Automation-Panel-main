@@ -22,7 +22,7 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: "Too many requests, please try again later." },
-  skip: (req: any) => req.path === "/stripe/webhook" || req.originalUrl === "/api/stripe/webhook",
+  skip: (req: any) => req.path.includes("/payment/") && req.path.includes("/webhook"),
 });
 
 const authLimiter = rateLimit({

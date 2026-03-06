@@ -21,7 +21,7 @@ export default function PrivacyPage() {
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground space-y-3">
           <p><strong className="text-foreground">Account Information:</strong> When you sign in via Replit Auth (Google, GitHub, Apple, or email), we collect your name, email address, and profile picture as provided by your login provider.</p>
-          <p><strong className="text-foreground">Payment Information:</strong> For cryptocurrency payments, we collect transaction hashes. For bank transfers, we collect sender names. We do not store credit card numbers directly — Stripe handles card payment processing.</p>
+          <p><strong className="text-foreground">Payment Information:</strong> For cryptocurrency payments, we collect transaction hashes. For bank transfers, we collect sender names. We do not store credit card numbers directly — Flutterwave and Paystack handle card payment processing.</p>
           <p><strong className="text-foreground">YouTube Account Data:</strong> When you connect your YouTube account, we access:</p>
           <ul className="list-disc pl-5 space-y-1">
             <li>The ability to upload videos to your YouTube channel on your behalf</li>
@@ -130,7 +130,7 @@ export default function PrivacyPage() {
           <ul className="list-disc pl-5 space-y-1">
             <li><strong className="text-foreground">YouTube (Google):</strong> Video files and metadata are sent to YouTube when you initiate uploads through our automation service.</li>
             <li><strong className="text-foreground">OpenAI:</strong> Video filenames and branding context are sent to generate AI-powered titles and descriptions.</li>
-            <li><strong className="text-foreground">Stripe:</strong> Payment processing for credit card subscriptions. We do not store your card details.</li>
+            <li><strong className="text-foreground">Flutterwave & Paystack:</strong> Payment processing for card and mobile money subscriptions. We do not store your card details.</li>
             <li><strong className="text-foreground">Replit:</strong> Authentication is handled through Replit's OpenID Connect service.</li>
           </ul>
           <p>We may also disclose information when required by law or to protect our legal rights.</p>
