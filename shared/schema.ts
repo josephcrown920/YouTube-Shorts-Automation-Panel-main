@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -56,11 +56,45 @@ export const platformConnections = pgTable("platform_connections", {
   platformUsername: text("platform_username"),
   connected: boolean("connected").default(false),
   connectedAt: timestamp("connected_at"),
+}, (table) => [
+  index("idx_platform_connections_user_id").on(table.userId),
+]);
+
+export const crossPostSettings = pgTable("cross_post_settings", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  platform: text("platform").notNull(),
+  enabled: boolean("enabled").default(false),
+  autoPost: boolean("auto_post").default(false),
+  customCaption: boolean("custom_caption").default(false),
+  captionTemplate: text("caption_template").default(""),
 });
+
+export const crossPostLog = pgTable("cross_post_log", {
+  id: serial("id").primaryKey(),
+  shortId: integer("short_id"),
+  filename: text("filename").notNull(),
+  platform: text("platform").notNull(),
+  status: text("status").notNull().default("pending"),
+  platformPostId: text("platform_post_id"),
+  platformUrl: text("platform_url"),
+  errorMessage: text("error_message"),
+  postedAt: timestamp("posted_at").defaultNow(),
+}, (table) => [
+  index("idx_cross_post_log_short_id").on(table.shortId),
+]);
 
 export const insertPlatformConnectionSchema = createInsertSchema(platformConnections).omit({ id: true });
 export type PlatformConnection = typeof platformConnections.$inferSelect;
 export type InsertPlatformConnection = z.infer<typeof insertPlatformConnectionSchema>;
+
+export const insertCrossPostSettingsSchema = createInsertSchema(crossPostSettings).omit({ id: true });
+export type CrossPostSettings = typeof crossPostSettings.$inferSelect;
+export type InsertCrossPostSettings = z.infer<typeof insertCrossPostSettingsSchema>;
+
+export const insertCrossPostLogSchema = createInsertSchema(crossPostLog).omit({ id: true });
+export type CrossPostLog = typeof crossPostLog.$inferSelect;
+export type InsertCrossPostLog = z.infer<typeof insertCrossPostLogSchema>;
 
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });

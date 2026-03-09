@@ -8,8 +8,23 @@ import { users, videoVault, schedulerSettings, channelBranding, platformConnecti
 import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
+import fsPromises from "fs/promises";
 import multer from "multer";
 import { spawn, ChildProcess } from "child_process";
+import OpenAI from "openai";
+
+const openaiClient = new OpenAI({
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+});
+
+function sanitizeFilename(filename: string): string | null {
+  const base = path.basename(filename);
+  if (base !== filename || filename.includes("..") || /[\/\\]/.test(filename)) {
+    return null;
+  }
+  return base;
+}
 
 let automationProcess: ChildProcess | null = null;
 let automationStatus: "stopped" | "running" | "error" = "stopped";
@@ -38,57 +53,55 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   await setupAuth(app);
   registerAuthRoutes(app);
   registerStripeRoutes(app);
-  // Mobile Upload Endpoint
-  app.post("/api/upload", upload.single("video"), (req: MulterRequest, res: Response) => {
+  app.post("/api/upload", isAuthenticated, upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
       return res.status(400).json({ message: "No video file provided" });
     }
-    console.log(`[Upload] Received video from mobile: ${req.file.filename}`);
+    console.log(`[Upload] Received video: ${req.file.filename}`);
     res.json({ 
       message: "Video uploaded successfully to Raw_Videos", 
       filename: req.file.filename 
     });
   });
 
-  app.get("/api/shorts", async (_req, res) => {
+
+  app.get("/api/shorts", isAuthenticated, async (_req, res) => {
     const shorts = await storage.getShorts();
     res.json(shorts);
   });
 
-  // Get video queue (pending files in Raw_Videos)
-  app.get("/api/queue", (_req, res) => {
+  app.get("/api/queue", isAuthenticated, async (_req, res) => {
     const rawVideosDir = path.resolve(process.cwd(), "Raw_Videos");
     try {
-      const files = fs.readdirSync(rawVideosDir)
-        .filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f))
-        .map(filename => {
-          const filePath = path.join(rawVideosDir, filename);
-          const stats = fs.statSync(filePath);
-          return {
+      const entries = await fsPromises.readdir(rawVideosDir);
+      const files = [];
+      for (const filename of entries) {
+        if (!/\.(mp4|mov|avi|mkv)$/i.test(filename)) continue;
+        const filePath = path.join(rawVideosDir, filename);
+        const stats = await fsPromises.stat(filePath);
+        if (stats.size > 0) {
+          files.push({
             filename,
             size: stats.size,
             createdAt: stats.birthtime,
-            status: stats.size === 0 ? "invalid" : "pending"
-          };
-        })
-        .filter(f => f.size > 0); // Exclude empty files
+            status: "pending"
+          });
+        }
+      }
       res.json(files);
     } catch (error) {
       res.json([]);
     }
   });
 
-  // Get automation status
-  app.get("/api/automation/status", (_req, res) => {
+  app.get("/api/automation/status", isAuthenticated, (_req, res) => {
     res.json({
       status: automationStatus,
-      logs: automationLogs.slice(-50), // Last 50 log lines
-      pid: automationProcess?.pid || null
+      logs: automationLogs.slice(-50),
     });
   });
 
-  // Start automation
-  app.post("/api/automation/start", (_req, res) => {
+  app.post("/api/automation/start", isAuthenticated, (_req, res) => {
     if (automationProcess && automationStatus === "running") {
       return res.status(400).json({ message: "Automation is already running" });
     }
@@ -126,13 +139,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/ai/preview", async (req, res) => {
+  app.post("/api/ai/preview", isAuthenticated, async (req, res) => {
     const { filename } = req.body;
     const videoName = filename || "sample_video.mp4";
     
     try {
-      const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
       
       const brandingRows = await db.select().from(channelBranding).limit(1);
       const branding = brandingRows[0];
@@ -180,7 +191,7 @@ Respond in this exact JSON format:
   "description": "Full SEO-optimized description with hashtag strategy (max 500 chars)"
 }`;
 
-      const response = await openai.chat.completions.create({
+      const response = await openaiClient.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" }
@@ -196,7 +207,7 @@ Respond in this exact JSON format:
         description: result.description || "Watch until the end! #shorts #viral #fyp"
       });
     } catch (error: any) {
-      // Return demo content if API fails
+      console.error("AI preview error:", error?.message || error);
       res.json({
         success: true,
         filename: videoName,
@@ -207,8 +218,7 @@ Respond in this exact JSON format:
     }
   });
 
-  // Stop automation
-  app.post("/api/automation/stop", (_req, res) => {
+  app.post("/api/automation/stop", isAuthenticated, (_req, res) => {
     if (!automationProcess) {
       return res.status(400).json({ message: "No automation process running" });
     }
@@ -223,15 +233,16 @@ Respond in this exact JSON format:
     }
   });
 
-  // Sync CSV to database
-  app.post("/api/sync", async (_req, res) => {
+  app.post("/api/sync", isAuthenticated, async (_req, res) => {
     const csvPath = path.resolve(process.cwd(), "AI_Processed/Metadata_CSV/shorts_data.csv");
     try {
-      if (!fs.existsSync(csvPath)) {
+      try {
+        await fsPromises.access(csvPath);
+      } catch {
         return res.json({ message: "No CSV file found", synced: 0 });
       }
 
-      const content = fs.readFileSync(csvPath, "utf-8");
+      const content = await fsPromises.readFile(csvPath, "utf-8");
       const lines = content.split("\n").slice(1).filter(l => l.trim()); // Skip header
       let synced = 0;
 
@@ -255,26 +266,23 @@ Respond in this exact JSON format:
     }
   });
 
-  app.post("/api/contact", isAuthenticated, async (req: any, res: Response) => {
-    const { subject, message } = req.body;
+  app.post("/api/contact", async (req: any, res: Response) => {
+    const { email, subject, message } = req.body;
     if (!subject || !message) {
       return res.status(400).json({ message: "Subject and message are required" });
     }
-    const userId = req.user.claims.sub;
-    const [user] = await db.select().from(users).where(eq(users.id, userId));
-    console.log(`[Contact] From: ${user?.email || userId} | Subject: ${subject} | Message: ${message}`);
+    const senderEmail = email || req.user?.claims?.sub || "anonymous";
+    console.log(`[Contact] From: ${senderEmail} | Subject: ${subject} | Message: ${message}`);
     res.json({ success: true });
   });
 
-  app.post("/api/ai/chat", async (req, res) => {
+  app.post("/api/ai/chat", isAuthenticated, async (req, res) => {
     const { message, history } = req.body;
     if (!message) return res.status(400).json({ message: "Message is required" });
 
     try {
-      const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
 
-      const systemPrompt = `You are the AI assistant for "NBA's YouTube Shorts Automation" - a SaaS platform that helps users automate YouTube Shorts uploads with AI-generated titles, descriptions, and scheduling.
+      const systemPrompt = `You are the AI assistant for "YouTube Shorts Automation for Creators" - a SaaS platform that helps users automate YouTube Shorts uploads with AI-generated titles, descriptions, and scheduling.
 
 Your role:
 - Help users understand how to use the platform
@@ -301,7 +309,7 @@ If users ask about something unrelated to the platform, politely redirect them t
         content: m.content,
       }));
 
-      const response = await openai.chat.completions.create({
+      const response = await openaiClient.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
           { role: "system", content: systemPrompt },
@@ -326,14 +334,11 @@ If users ask about something unrelated to the platform, politely redirect them t
     const userName = user?.firstName || user?.email?.split("@")[0] || req.body.userName;
     const isReturning = req.body.isReturning;
     try {
-      const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
-
       const prompt = isReturning
-        ? `Generate a short, warm, personalized welcome-back greeting for a returning user named "${userName || "there"}" on "NBA's YouTube Shorts Automation" platform. Reference their continued content creation journey. Keep it to 1-2 sentences, be energetic and motivating. Don't use emojis.`
-        : `Generate a short, exciting welcome greeting for a brand new user named "${userName || "there"}" who just joined "NBA's YouTube Shorts Automation" platform. Make them feel excited about automating their YouTube Shorts. Keep it to 1-2 sentences, be energetic and encouraging. Don't use emojis.`;
+        ? `Generate a short, warm, personalized welcome-back greeting for a returning user named "${userName || "there"}" on "YouTube Shorts Automation for Creators" platform. Reference their continued content creation journey. Keep it to 1-2 sentences, be energetic and motivating. Don't use emojis.`
+        : `Generate a short, exciting welcome greeting for a brand new user named "${userName || "there"}" who just joined "YouTube Shorts Automation for Creators" platform. Make them feel excited about automating their YouTube Shorts. Keep it to 1-2 sentences, be energetic and encouraging. Don't use emojis.`;
 
-      const response = await openai.chat.completions.create({
+      const response = await openaiClient.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
           { role: "system", content: "You are a friendly, energetic assistant for a YouTube Shorts automation platform. Keep greetings concise, warm, and motivating. Never use emojis." },
@@ -344,29 +349,28 @@ If users ask about something unrelated to the platform, politely redirect them t
 
       const greeting = response.choices[0]?.message?.content || (isReturning
         ? `Welcome back, ${userName || "there"}! Ready to create more amazing Shorts?`
-        : `Welcome to NBA's YouTube Shorts Automation, ${userName || "there"}! Let's start creating viral content.`);
+        : `Welcome to YouTube Shorts Automation for Creators, ${userName || "there"}! Let's start creating viral content.`);
 
       res.json({ greeting });
     } catch (error: any) {
       console.error("Greeting AI error:", error);
       const fallback = isReturning
         ? `Welcome back, ${userName || "there"}! Great to see you again.`
-        : `Welcome to NBA's YouTube Shorts Automation, ${userName || "there"}! Let's get started.`;
+        : `Welcome to YouTube Shorts Automation for Creators, ${userName || "there"}! Let's get started.`;
       res.json({ greeting: fallback });
     }
   });
 
-  // Dashboard stats
-  app.get("/api/stats", async (_req, res) => {
+  app.get("/api/stats", isAuthenticated, async (_req, res) => {
     const shorts = await storage.getShorts();
     const rawVideosDir = path.resolve(process.cwd(), "Raw_Videos");
     
     let pendingCount = 0;
     try {
-      const files = fs.readdirSync(rawVideosDir)
-        .filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f));
-      for (const file of files) {
-        const stats = fs.statSync(path.join(rawVideosDir, file));
+      const entries = await fsPromises.readdir(rawVideosDir);
+      const videoFiles = entries.filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f));
+      for (const file of videoFiles) {
+        const stats = await fsPromises.stat(path.join(rawVideosDir, file));
         if (stats.size > 0) pendingCount++;
       }
     } catch (e) {}
@@ -384,26 +388,21 @@ If users ask about something unrelated to the platform, politely redirect them t
     });
   });
 
-  // Video Vault endpoints - syncs filesystem with database for cooldown tracking
-  app.get("/api/vault", async (_req, res) => {
+  app.get("/api/vault", isAuthenticated, async (_req, res) => {
     const vaultDir = path.resolve(process.cwd(), "Video_Vault");
     try {
-      if (!fs.existsSync(vaultDir)) {
-        fs.mkdirSync(vaultDir, { recursive: true });
-      }
+      await fsPromises.mkdir(vaultDir, { recursive: true });
       
-      const files = fs.readdirSync(vaultDir)
-        .filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f))
-        .map(filename => {
-          const filePath = path.join(vaultDir, filename);
-          const stats = fs.statSync(filePath);
-          return {
-            filename,
-            size: stats.size,
-            addedAt: stats.birthtime
-          };
-        })
-        .filter(f => f.size > 0);
+      const entries = await fsPromises.readdir(vaultDir);
+      const files = [];
+      for (const filename of entries) {
+        if (!/\.(mp4|mov|avi|mkv)$/i.test(filename)) continue;
+        const filePath = path.join(vaultDir, filename);
+        const stats = await fsPromises.stat(filePath);
+        if (stats.size > 0) {
+          files.push({ filename, size: stats.size, addedAt: stats.birthtime });
+        }
+      }
       
       // Sync files to database for scheduler tracking
       try {
@@ -438,7 +437,7 @@ If users ask about something unrelated to the platform, politely redirect them t
     })
   });
 
-  app.post("/api/vault/upload", vaultUpload.single("video"), (req: MulterRequest, res: Response) => {
+  app.post("/api/vault/upload", isAuthenticated, vaultUpload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
       return res.status(400).json({ message: "No video file provided" });
     }
@@ -449,42 +448,75 @@ If users ask about something unrelated to the platform, politely redirect them t
     });
   });
 
-  app.delete("/api/vault/:filename", (req, res) => {
-    const { filename } = req.params;
+
+  app.delete("/api/vault/:filename", isAuthenticated, async (req, res) => {
+    const safe = sanitizeFilename(req.params.filename);
+    if (!safe) return res.status(400).json({ message: "Invalid filename" });
     const vaultDir = path.resolve(process.cwd(), "Video_Vault");
-    const filePath = path.join(vaultDir, filename);
+    const filePath = path.join(vaultDir, safe);
     try {
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-        res.json({ success: true, message: "Video removed from vault" });
-      } else {
+      await fsPromises.access(filePath);
+      await fsPromises.unlink(filePath);
+      res.json({ success: true, message: "Video removed from vault" });
+    } catch (error: any) {
+      if (error.code === "ENOENT") {
         res.status(404).json({ message: "File not found" });
+      } else {
+        res.status(500).json({ message: "Failed to delete file" });
       }
-    } catch (error) {
-      res.status(500).json({ message: "Failed to delete file" });
     }
   });
 
-  app.post("/api/vault/send-to-queue/:filename", (req, res) => {
-    const { filename } = req.params;
+  app.post("/api/vault/send-to-queue/:filename", isAuthenticated, async (req, res) => {
+    const safe = sanitizeFilename(req.params.filename);
+    if (!safe) return res.status(400).json({ message: "Invalid filename" });
     const vaultDir = path.resolve(process.cwd(), "Video_Vault");
     const rawDir = path.resolve(process.cwd(), "Raw_Videos");
-    const src = path.join(vaultDir, filename);
-    const dest = path.join(rawDir, filename);
+    const src = path.join(vaultDir, safe);
+    const dest = path.join(rawDir, safe);
     try {
-      if (!fs.existsSync(src)) {
-        return res.status(404).json({ message: "File not found in vault" });
-      }
-      if (!fs.existsSync(rawDir)) fs.mkdirSync(rawDir, { recursive: true });
-      fs.copyFileSync(src, dest);
+      await fsPromises.access(src);
+      await fsPromises.mkdir(rawDir, { recursive: true });
+      await fsPromises.copyFile(src, dest);
       res.json({ success: true, message: "Video sent to automation queue" });
+    } catch (error: any) {
+      if (error.code === "ENOENT") {
+        res.status(404).json({ message: "File not found in vault" });
+      } else {
+        res.status(500).json({ message: "Failed to send video to queue" });
+      }
+    }
+  });
+
+  app.post("/api/vault/send-all-to-queue", isAuthenticated, async (_req, res) => {
+    const vaultDir = path.resolve(process.cwd(), "Video_Vault");
+    const rawDir = path.resolve(process.cwd(), "Raw_Videos");
+    try {
+      await fsPromises.mkdir(rawDir, { recursive: true });
+      await fsPromises.mkdir(vaultDir, { recursive: true });
+      const entries = await fsPromises.readdir(vaultDir);
+      const videoExts = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv"];
+      const videos = entries.filter(f => videoExts.includes(path.extname(f).toLowerCase()));
+      let sent = 0;
+      for (const file of videos) {
+        const src = path.join(vaultDir, file);
+        const dest = path.join(rawDir, file);
+        try {
+          await fsPromises.copyFile(src, dest);
+          sent++;
+        } catch {
+          console.error(`[Vault] Failed to copy ${file} to queue`);
+        }
+      }
+      res.json({ success: true, message: `${sent} video(s) sent to queue`, sent });
     } catch (error) {
-      res.status(500).json({ message: "Failed to send video to queue" });
+      console.error("Bulk send-to-queue error:", error);
+      res.status(500).json({ message: "Failed to send videos to queue" });
     }
   });
 
   // Scheduler settings - uses database directly for Python scheduler compatibility
-  app.get("/api/scheduler/settings", async (_req, res) => {
+  app.get("/api/scheduler/settings", isAuthenticated, async (_req, res) => {
     try {
       const settings = await db.select().from(schedulerSettings).limit(1);
       
@@ -511,7 +543,7 @@ If users ask about something unrelated to the platform, politely redirect them t
     }
   });
 
-  app.post("/api/scheduler/settings", async (req, res) => {
+  app.post("/api/scheduler/settings", isAuthenticated, async (req, res) => {
     try {
       const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
       
@@ -542,7 +574,7 @@ If users ask about something unrelated to the platform, politely redirect them t
     }
   });
 
-  app.post("/api/analytics/suggestions", async (_req, res) => {
+  app.post("/api/analytics/suggestions", isAuthenticated, async (_req, res) => {
     try {
       const shorts = await storage.getShorts();
       const uploaded = shorts.filter(s => s.status === "uploaded");
@@ -552,9 +584,6 @@ If users ask about something unrelated to the platform, politely redirect them t
 
       const topVideos = [...uploaded].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 5);
       const lowVideos = [...uploaded].sort((a, b) => (a.views || 0) - (b.views || 0)).slice(0, 5);
-
-      const OpenAI = (await import("openai")).default;
-      const openai = new OpenAI();
 
       const prompt = `You are a YouTube Shorts growth strategist. Analyze this channel's performance data and give 5 specific, actionable content improvement tips.
 
@@ -572,7 +601,7 @@ ${lowVideos.map(v => `- "${v.title}" (${(v.views || 0).toLocaleString()} views)`
 Give exactly 5 tips. Each tip should be a JSON object with "title" (short 3-6 word headline) and "detail" (1-2 sentence actionable advice). Return a JSON array.
 Format: [{"title":"...","detail":"..."},...]`;
 
-      const response = await openai.chat.completions.create({
+      const response = await openaiClient.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" },
@@ -598,32 +627,27 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.get("/api/youtube/status", (_req, res) => {
+  app.get("/api/youtube/status", isAuthenticated, async (_req, res) => {
     const tokenPath = path.resolve(process.cwd(), "automation/token.json");
-    const hasToken = fs.existsSync(tokenPath);
     const hasClientSecrets = !!process.env.GOOGLE_CREDENTIALS_JSON;
     
+    let hasToken = false;
     let channelInfo = null;
-    if (hasToken) {
-      try {
-        const creds = JSON.parse(fs.readFileSync(tokenPath, "utf-8"));
-        channelInfo = {
-          connected: true,
-          expiresAt: creds.expiry || null
-        };
-      } catch (e) {
+    try {
+      const data = await fsPromises.readFile(tokenPath, "utf-8");
+      hasToken = true;
+      const creds = JSON.parse(data);
+      channelInfo = { connected: true, expiresAt: creds.expiry || null };
+    } catch (e: any) {
+      if (e.code !== "ENOENT") {
         channelInfo = { connected: false, expiresAt: null };
       }
     }
     
-    res.json({
-      connected: hasToken,
-      hasClientSecrets,
-      channelInfo
-    });
+    res.json({ connected: hasToken, hasClientSecrets, channelInfo });
   });
 
-  app.post("/api/youtube/connect", (req, res) => {
+  app.post("/api/youtube/connect", isAuthenticated, (req, res) => {
     try {
       const secretData = process.env.GOOGLE_CREDENTIALS_JSON;
       if (!secretData) {
@@ -655,7 +679,7 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.post("/api/youtube/callback", async (req, res) => {
+  app.post("/api/youtube/callback", isAuthenticated, async (req, res) => {
     try {
       const { code } = req.body;
       if (!code) return res.status(400).json({ message: "Authorization code required" });
@@ -700,7 +724,7 @@ Format: [{"title":"...","detail":"..."},...]`;
         expiry: new Date(Date.now() + (tokenData.expires_in * 1000)).toISOString(),
       };
 
-      fs.writeFileSync(tokenPath, JSON.stringify(tokenContent, null, 2));
+      await fsPromises.writeFile(tokenPath, JSON.stringify(tokenContent, null, 2));
       res.json({ success: true, message: "YouTube account connected successfully" });
     } catch (error: any) {
       console.error("YouTube callback error:", error);
@@ -708,16 +732,18 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.post("/api/youtube/disconnect", (_req, res) => {
+  app.post("/api/youtube/disconnect", isAuthenticated, async (_req, res) => {
     const tokenPath = path.resolve(process.cwd(), "automation/token.json");
-    if (fs.existsSync(tokenPath)) {
-      fs.unlinkSync(tokenPath);
+    try {
+      await fsPromises.unlink(tokenPath);
+    } catch (e: any) {
+      if (e.code !== "ENOENT") throw e;
     }
     res.json({ success: true, message: "YouTube account disconnected" });
   });
 
   // YouTube Analytics - fetch from database
-  app.get("/api/youtube/analytics", async (_req, res) => {
+  app.get("/api/youtube/analytics", isAuthenticated, async (_req, res) => {
     try {
       const shorts = await storage.getShorts();
       const uploaded = shorts.filter(s => s.status === "uploaded");
@@ -747,7 +773,7 @@ Format: [{"title":"...","detail":"..."},...]`;
   });
 
   // Run scheduler manually
-  app.post("/api/scheduler/run", (_req, res) => {
+  app.post("/api/scheduler/run", isAuthenticated, (_req, res) => {
     const schedulerProcess = spawn("python3", ["-u", "automation/scheduler.py", "post"], {
       cwd: process.cwd(),
       env: { ...process.env, PYTHONUNBUFFERED: "1" }
@@ -766,7 +792,7 @@ Format: [{"title":"...","detail":"..."},...]`;
     });
   });
 
-  app.get("/api/branding", async (_req, res) => {
+  app.get("/api/branding", isAuthenticated, async (_req, res) => {
     try {
       const rows = await db.select().from(channelBranding).limit(1);
       if (rows.length === 0) {
@@ -779,7 +805,7 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.put("/api/branding", async (req, res) => {
+  app.put("/api/branding", isAuthenticated, async (req, res) => {
     try {
       const { channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy } = req.body;
       const rows = await db.select().from(channelBranding).limit(1);

@@ -1,8 +1,8 @@
-# NBA's YouTube Shorts Automation
+# YouTube Shorts Automation for Creators
 
 ## Overview
 
-This is a SaaS automation platform branded as "NBA's YouTube Shorts Automation" for converting videos into viral YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI (trained to match channel branding), and automatically uploads to YouTube using Google APIs. Features include $5/month subscription (crypto USDC/USDT + Nigerian bank transfer), 30-minute free trial for new users with countdown timer, AI assistant chatbot, Channel Branding settings, Contact Us page, Privacy Policy, admin dashboard, and Replit Auth.
+This is a SaaS automation platform branded as "YouTube Shorts Automation for Creators" (by NBA Josh) for converting videos into viral YouTube Shorts. The application monitors a folder for video uploads, processes them using MoviePy (trimming to 60 seconds for shorts format), generates AI-powered titles and descriptions using OpenAI (trained to match channel branding), and automatically uploads to YouTube using Google APIs. Features include geolocation-based pricing ($2-5/month depending on region), payment via crypto USDC/USDT + Nigerian bank transfer, 30-minute free trial for new users with countdown timer, AI assistant chatbot, Channel Branding settings, Contact Us page, Privacy Policy, admin dashboard, and Replit Auth.
 
 ### Channel Branding
 - Users can configure channel name, niche, tone, target audience, keywords, and sample titles
@@ -38,12 +38,32 @@ Preferred communication style: Simple, everyday language.
 - **File Monitoring**: Watchdog library for filesystem event detection
 - **Data Storage**: Pandas with CSV for metadata tracking
 
+### Video Upload Shortcuts
+- **Drag & Drop**: Reusable `VideoDropZone` component (`client/src/components/video-drop-zone.tsx`) with drag-and-drop, multi-file selection, and per-file progress bars via XHR
+- **iOS Photo Library**: Dedicated "Photo Library" button with `accept="video/mp4,video/quicktime,video/x-m4v,video/*"` triggers iOS photo picker directly
+- **Quick Upload on Home**: Home page has "Upload to Queue" and "Upload to Vault" shortcut buttons with inline drop zone
+- **Automation Page Upload**: "Add Videos" button on the automation page opens drop zone for direct queue upload
+- **Vault Bulk Actions**: "Send All to Queue" button, multi-select checkboxes, "Send Selected to Queue" — backed by `/api/vault/send-all-to-queue` endpoint
+- **Destinations**: "queue" uploads to `Raw_Videos/` (for automation), "vault" uploads to `Video_Vault/` (for storage)
+
 ### Data Flow
-1. Videos placed in `Raw_Videos/` folder trigger watchdog events
+1. Videos placed in `Raw_Videos/` folder trigger watchdog events (or uploaded via web UI drop zone)
 2. Python automation script processes videos (trim to 60s)
 3. OpenAI generates engaging titles and descriptions
 4. Processed videos uploaded to YouTube via Google API
 5. Metadata stored in CSV file under `AI_Processed/Metadata_CSV/`
+
+### Public Pages (No Auth Required)
+- `/privacy` — Full privacy policy with Google API Services Limited Use Disclosure
+- `/terms` — Terms of Service covering YouTube API usage, payments, content responsibilities
+- `/contact` — Contact form accessible to anyone (authenticated or not)
+- These pages are routed via `PublicRoutes` in `App.tsx` and bypass the auth/subscription gate
+
+### Google API Verification Readiness
+- Privacy policy includes: Limited Use disclosure, YouTube API scopes listed, data handling details, token storage description, revocation instructions, data retention/deletion policy, children's privacy section
+- Terms of Service links to YouTube Terms and Google Privacy Policy
+- OAuth scopes requested: `youtube.upload`, `youtube.readonly`, `youtube.force-ssl`
+- Contact page is publicly accessible for Google reviewers
 
 ### Authentication
 - **Replit Auth**: OpenID Connect-based authentication supporting Google, GitHub, X, Apple, and email/password sign-in
@@ -89,3 +109,34 @@ Preferred communication style: Simple, everyday language.
 - `drizzle-orm` - Database ORM
 - `express` - HTTP server
 - `zod` - Runtime type validation
+
+## Security & Performance Notes
+
+### Rate Limiting
+- `express-rate-limit` applied globally and per-category in `server/index.ts`:
+  - General API: 200 requests per 15 minutes
+  - Auth endpoints (`/api/login`, `/api/auth`): 30 requests per 15 minutes
+  - AI endpoints (`/api/ai/`, `/api/chat`, `/api/greeting`): 10 requests per minute
+  - Upload endpoints (`/api/upload`): 20 requests per minute
+- Returns standard `RateLimit-*` headers, no legacy `X-RateLimit-*` headers
+
+### Authentication
+- All API routes require `isAuthenticated` middleware (Replit Auth)
+- Only multer upload callbacks and the auth routes themselves are exempt
+
+### Path Safety
+- Vault file operations use `sanitizeFilename()` to prevent path traversal attacks
+- Filenames are validated via `path.basename()` and checked for `..` sequences
+
+### Stripe Webhooks
+- Handles: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_succeeded`
+- Signature verification via `STRIPE_WEBHOOK_SECRET` when set
+
+### Performance
+- All filesystem operations use async `fs/promises` (except multer destination callbacks which require sync per API)
+- Single shared OpenAI client (`openaiClient`) initialized at module level instead of per-request instantiation
+- Database index on `platform_connections.user_id` for efficient user-scoped queries
+
+### OpenAI Integration
+- Uses Replit AI Integration environment variables: `AI_INTEGRATIONS_OPENAI_API_KEY` and `AI_INTEGRATIONS_OPENAI_BASE_URL`
+- Shared across all AI endpoints: chat, preview, greeting, analytics suggestions

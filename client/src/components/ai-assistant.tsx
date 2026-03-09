@@ -12,7 +12,7 @@ interface Message {
 export function AIAssistant() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { role: "assistant", content: "Hey! I'm your AI assistant for NBA's YouTube Shorts Automation. I can help you with uploading videos, understanding features, troubleshooting issues, or anything else. What do you need?" }
+    { role: "assistant", content: "Hey! I'm your AI assistant for YouTube Shorts Automation for Creators. I can help you with uploading videos, understanding features, troubleshooting issues, or anything else. What do you need?" }
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);

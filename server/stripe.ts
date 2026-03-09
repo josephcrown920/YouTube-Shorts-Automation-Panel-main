@@ -10,10 +10,67 @@ function getStripe(): Stripe | null {
   return new Stripe(process.env.STRIPE_SECRET_KEY);
 }
 
-const PRICE_AMOUNT = 500;
-const PRICE_CURRENCY = "usd";
-const PLAN_NAME = "NBA's YouTube Shorts Automation";
+const PLAN_NAME = "YouTube Shorts Automation for Creators";
 const TRIAL_DURATION_MS = 30 * 60 * 1000;
+
+interface GeoPricing {
+  region: string;
+  currency: string;
+  amount: number;
+  symbol: string;
+  display: string;
+  cryptoAmount: string;
+  storiesAmount: number;
+  storiesDisplay: string;
+}
+
+const REGION_PRICING: Record<string, GeoPricing> = {
+  africa: { region: "africa", currency: "usd", amount: 200, symbol: "$", display: "$2", cryptoAmount: "$2", storiesAmount: 50, storiesDisplay: "$0.50" },
+  asia: { region: "asia", currency: "usd", amount: 300, symbol: "$", display: "$3", cryptoAmount: "$3", storiesAmount: 100, storiesDisplay: "$1" },
+  south_america: { region: "south_america", currency: "usd", amount: 300, symbol: "$", display: "$3", cryptoAmount: "$3", storiesAmount: 100, storiesDisplay: "$1" },
+  europe: { region: "europe", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
+  north_america: { region: "north_america", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
+  oceania: { region: "oceania", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
+  default: { region: "default", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
+};
+
+const COUNTRY_TO_REGION: Record<string, string> = {
+  NG: "africa", GH: "africa", KE: "africa", ZA: "africa", EG: "africa", TZ: "africa",
+  ET: "africa", UG: "africa", CM: "africa", CI: "africa", SN: "africa", ML: "africa",
+  BF: "africa", NE: "africa", TD: "africa", MG: "africa", AO: "africa", MZ: "africa",
+  ZW: "africa", ZM: "africa", MW: "africa", RW: "africa", BJ: "africa", TG: "africa",
+  SL: "africa", LR: "africa", GA: "africa", CG: "africa", CD: "africa", SD: "africa",
+  SO: "africa", ER: "africa", DJ: "africa", SS: "africa", CF: "africa", GW: "africa",
+  GM: "africa", CV: "africa", ST: "africa", KM: "africa", MU: "africa", SC: "africa",
+  MR: "africa", NA: "africa", BW: "africa", SZ: "africa", LS: "africa", GQ: "africa",
+  IN: "asia", PK: "asia", BD: "asia", ID: "asia", PH: "asia", VN: "asia",
+  TH: "asia", MM: "asia", MY: "asia", NP: "asia", LK: "asia", KH: "asia",
+  LA: "asia", MN: "asia", UZ: "asia", KZ: "asia", KG: "asia", TJ: "asia",
+  TM: "asia", AF: "asia", CN: "asia",
+  BR: "south_america", AR: "south_america", CO: "south_america", PE: "south_america",
+  VE: "south_america", CL: "south_america", EC: "south_america", BO: "south_america",
+  PY: "south_america", UY: "south_america", GY: "south_america", SR: "south_america",
+  MX: "south_america", GT: "south_america", HN: "south_america", SV: "south_america",
+  NI: "south_america", CR: "south_america", PA: "south_america", CU: "south_america",
+  DO: "south_america", HT: "south_america", JM: "south_america", TT: "south_america",
+  US: "north_america", CA: "north_america",
+  GB: "europe", DE: "europe", FR: "europe", IT: "europe", ES: "europe", NL: "europe",
+  BE: "europe", PT: "europe", SE: "europe", NO: "europe", DK: "europe", FI: "europe",
+  IE: "europe", AT: "europe", CH: "europe", PL: "europe", CZ: "europe", RO: "europe",
+  HU: "europe", GR: "europe", HR: "europe", SK: "europe", SI: "europe", LT: "europe",
+  LV: "europe", EE: "europe", BG: "europe", RS: "europe", UA: "europe", RU: "europe",
+  JP: "north_america", KR: "north_america", SG: "north_america", HK: "north_america", TW: "north_america",
+  IL: "north_america", AE: "north_america", SA: "north_america", QA: "north_america", KW: "north_america", BH: "north_america",
+  AU: "oceania", NZ: "oceania",
+};
+
+function getRegionFromCountry(countryCode: string): string {
+  return COUNTRY_TO_REGION[countryCode.toUpperCase()] || "default";
+}
+
+function getPricing(region: string): GeoPricing {
+  return REGION_PRICING[region] || REGION_PRICING.default;
+}
 
 function isAdmin(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -22,6 +79,34 @@ function isAdmin(email: string | null | undefined): boolean {
 }
 
 export function registerStripeRoutes(app: Express) {
+  app.get("/api/geo-pricing", async (req: any, res: Response) => {
+    try {
+      const forwarded = req.headers["x-forwarded-for"];
+      const ip = forwarded ? (forwarded as string).split(",")[0].trim() : req.ip;
+
+      let countryCode = "US";
+      try {
+        const geoRes = await fetch(`http://ip-api.com/json/${ip}?fields=countryCode`);
+        if (geoRes.ok) {
+          const geoData = await geoRes.json() as any;
+          if (geoData.countryCode) countryCode = geoData.countryCode;
+        }
+      } catch {
+        countryCode = "US";
+      }
+
+      const region = getRegionFromCountry(countryCode);
+      const pricing = getPricing(region);
+
+      res.json({
+        countryCode,
+        ...pricing,
+      });
+    } catch (error) {
+      res.json({ countryCode: "US", ...REGION_PRICING.default });
+    }
+  });
+
   app.get("/api/subscription/status", isAuthenticated, async (req: any, res: Response) => {
     try {
       const userId = req.user.claims.sub;
@@ -113,21 +198,34 @@ export function registerStripeRoutes(app: Express) {
         await db.update(users).set({ stripeCustomerId: customerId }).where(eq(users.id, userId));
       }
 
+      const forwarded = req.headers["x-forwarded-for"];
+      const ip = forwarded ? (forwarded as string).split(",")[0].trim() : req.ip;
+      let countryCode = "US";
+      try {
+        const geoRes = await fetch(`http://ip-api.com/json/${ip}?fields=countryCode`);
+        if (geoRes.ok) {
+          const geoData = await geoRes.json() as any;
+          if (geoData.countryCode) countryCode = geoData.countryCode;
+        }
+      } catch {}
+      const region = getRegionFromCountry(countryCode);
+      const pricing = getPricing(region);
+
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: "subscription",
         line_items: [{
           price_data: {
-            currency: PRICE_CURRENCY,
-            product_data: { name: PLAN_NAME, description: "Unlimited YouTube Shorts uploads & AI captions" },
-            unit_amount: PRICE_AMOUNT,
+            currency: pricing.currency,
+            product_data: { name: PLAN_NAME, description: `Unlimited YouTube Shorts uploads & AI captions (${pricing.region} pricing)` },
+            unit_amount: pricing.amount,
             recurring: { interval: "month" },
           },
           quantity: 1,
         }],
         success_url: `${req.protocol}://${req.hostname}/?subscription=success`,
         cancel_url: `${req.protocol}://${req.hostname}/?subscription=cancelled`,
-        metadata: { userId },
+        metadata: { userId, region: pricing.region, countryCode },
       });
 
       res.json({ url: session.url });
@@ -197,6 +295,20 @@ export function registerStripeRoutes(app: Express) {
             subscriptionStatus: status,
             stripeSubscriptionId: subscription.id,
           }).where(eq(users.stripeCustomerId, customerId));
+          break;
+        }
+        case "invoice.payment_succeeded": {
+          const invoice = event.data.object as Stripe.Invoice;
+          const customerId = invoice.customer as string;
+          if (invoice.subscription && customerId) {
+            const result = await db.update(users).set({
+              subscriptionStatus: "active",
+              stripeSubscriptionId: invoice.subscription as string,
+            }).where(eq(users.stripeCustomerId, customerId)).returning({ id: users.id });
+            if (result.length === 0) {
+              console.warn(`[webhook] invoice.payment_succeeded: no user found for customer ${customerId}`);
+            }
+          }
           break;
         }
         case "customer.subscription.deleted": {

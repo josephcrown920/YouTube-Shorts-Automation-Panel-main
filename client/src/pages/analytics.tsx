@@ -376,6 +376,49 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
       )}
+    {/* Growth System Section */}
+    <div className="mt-8">
+      <h2 className="text-xl font-bold text-white mb-4">📈 Growth System</h2>
+      <div className="grid grid-cols-1 gap-4">
+        <Card className="bg-[#1a1a1a] border-[#333]">
+          <CardContent className="p-6">
+            <h3 className="text-lg font-bold text-white mb-2">🎣 First 1.5 Seconds (35% of views)</h3>
+            <p className="text-gray-400 text-sm mb-3">Start mid-action. No intros. No "hey guys". The first frame IS the hook.</p>
+            <div className="bg-red-900/20 border border-red-500/30 rounded-lg p-3">
+              <p className="text-red-400 text-xs">❌ Your AI was posting: "Check out this short!" → 47 views</p>
+              <p className="text-green-400 text-xs mt-1">✅ Fix: Start mid-rap, mid-sentence, mid-action</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-[#1a1a1a] border-[#333]">
+          <CardContent className="p-6">
+            <h3 className="text-lg font-bold text-white mb-2">🔁 Loop Engineering (28% of views)</h3>
+            <p className="text-gray-400 text-sm mb-3">YouTube counts every loop as a view. End where you started visually.</p>
+            <div className="bg-yellow-900/20 border border-yellow-500/30 rounded-lg p-3">
+              <p className="text-yellow-400 text-xs">Target: AVD over 100% = algorithm pushes to 10x more people</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-[#1a1a1a] border-[#333]">
+          <CardContent className="p-6">
+            <h3 className="text-lg font-bold text-white mb-2">💬 Comment Bait (20% of views)</h3>
+            <p className="text-gray-400 text-sm mb-3">End every video with a debate question. Creates tribal engagement.</p>
+            <div className="bg-green-900/20 border border-green-500/30 rounded-lg p-3">
+              <p className="text-green-400 text-xs">✅ Try: "Comment who wins — me or NBA Josh? 👇"</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-[#1a1a1a] border-[#333]">
+          <CardContent className="p-6">
+            <h3 className="text-lg font-bold text-white mb-2">📺 Series Format (12% of views)</h3>
+            <p className="text-gray-400 text-sm mb-3">"Day X until NBA Josh responds" IS a series. Number every video.</p>
+            <div className="bg-purple-900/20 border border-purple-500/30 rounded-lg p-3">
+              <p className="text-purple-400 text-xs">After 10 episodes YouTube auto-recommends to past viewers</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
+</div>
   );
 }

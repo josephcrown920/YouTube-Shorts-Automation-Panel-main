@@ -12,7 +12,7 @@ export default function LandingPage() {
             <div className="bg-primary p-1.5 rounded-md">
               <Youtube className="w-4 h-4 text-primary-foreground" />
             </div>
-            <span className="font-bold tracking-tight text-sm" data-testid="text-brand">NBA's YouTube Shorts Automation</span>
+            <span className="font-bold tracking-tight text-sm" data-testid="text-brand">YouTube Shorts Automation for Creators</span>
           </div>
           <a href="/api/login">
             <Button data-testid="button-login-nav">Sign In</Button>
@@ -144,8 +144,11 @@ export default function LandingPage() {
 
       <footer className="py-6 text-center text-xs text-muted-foreground border-t border-border">
         <div className="flex items-center justify-center gap-4 flex-wrap">
-          <span>NBA's YouTube Shorts Automation</span>
+          <span>YouTube Shorts Automation for Creators</span>
+          <span className="text-muted-foreground/20 text-[9px]">by NBA Josh</span>
           <a href="/privacy" className="hover:underline" data-testid="link-privacy-footer">Privacy Policy</a>
+          <a href="/terms" className="hover:underline" data-testid="link-terms-footer">Terms of Service</a>
+          <a href="/contact" className="hover:underline" data-testid="link-contact-footer">Contact Us</a>
         </div>
       </footer>
     </div>
