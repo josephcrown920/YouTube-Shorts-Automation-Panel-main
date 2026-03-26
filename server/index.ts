@@ -39,7 +39,7 @@ app.use(helmet({
 const appUrl = process.env.APP_URL;
 const allowedOrigins = isProduction
   ? [
-      process.env.APP_ORIGIN || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`,
+      ...(process.env.APP_ORIGIN ? [process.env.APP_ORIGIN] : []),
       ...(appUrl ? [appUrl] : []),
     ]
   : ["http://localhost:5000", "http://localhost:3000", /\.repl\.co$/, /\.replit\.dev$/];
