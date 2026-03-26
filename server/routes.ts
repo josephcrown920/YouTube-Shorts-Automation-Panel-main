@@ -13,6 +13,7 @@ import multer from "multer";
 import { spawn, ChildProcess } from "child_process";
 import OpenAI from "openai";
 import { z } from "zod";
+import { PRIMARY_MODEL, FAST_MODEL } from "./config/ai";
 export { isAdminMiddleware } from "./middleware/isAdmin";
 
 const MAX_VIDEO_SIZE_BYTES = 500 * 1024 * 1024;
@@ -231,8 +232,14 @@ Respond in this exact JSON format:
 }`;
 
       const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
+        model: PRIMARY_MODEL,
+        messages: [
+          {
+            role: "system",
+            content: "You are an elite YouTube Shorts SEO strategist and viral content expert. You understand the YouTube algorithm deeply and produce titles and descriptions engineered to maximize CTR, impressions, and discoverability. Always respond with valid JSON only."
+          },
+          { role: "user", content: prompt }
+        ],
         response_format: { type: "json_object" }
       });
       
@@ -367,7 +374,7 @@ If users ask about something unrelated to the platform, politely redirect them t
       }));
 
       const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
+        model: FAST_MODEL,
         messages: [
           { role: "system", content: systemPrompt },
           ...chatHistory,
@@ -396,7 +403,7 @@ If users ask about something unrelated to the platform, politely redirect them t
         : `Generate a short, exciting welcome greeting for a brand new user named "${userName || "there"}" who just joined "YouTube Shorts Automation for Creators" platform. Make them feel excited about automating their YouTube Shorts. Keep it to 1-2 sentences, be energetic and encouraging. Don't use emojis.`;
 
       const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
+        model: FAST_MODEL,
         messages: [
           { role: "system", content: "You are a friendly, energetic assistant for a YouTube Shorts automation platform. Keep greetings concise, warm, and motivating. Never use emojis." },
           { role: "user", content: prompt },
@@ -680,10 +687,16 @@ Give exactly 5 tips. Each tip should be a JSON object with "title" (short 3-6 wo
 Format: [{"title":"...","detail":"..."},...]`;
 
       const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
+        model: PRIMARY_MODEL,
+        messages: [
+          {
+            role: "system",
+            content: "You are a senior YouTube Shorts growth strategist with deep expertise in the YouTube algorithm, short-form video trends, and content optimization. Provide highly specific, data-driven, actionable advice tailored to the channel's exact performance metrics. Always respond with valid JSON only."
+          },
+          { role: "user", content: prompt }
+        ],
         response_format: { type: "json_object" },
-        max_tokens: 500,
+        max_tokens: 800,
       });
 
       const content = response.choices[0]?.message?.content || "{}";

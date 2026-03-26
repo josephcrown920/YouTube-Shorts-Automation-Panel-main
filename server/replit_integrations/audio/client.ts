@@ -5,6 +5,7 @@ import { writeFile, unlink, readFile } from "fs/promises";
 import { randomUUID } from "crypto";
 import { tmpdir } from "os";
 import { join } from "path";
+import { AUDIO_MODEL, PRIMARY_VOICE, TRANSCRIPTION_MODEL } from "../../config/ai";
 
 export const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -112,13 +113,13 @@ export async function ensureCompatibleFormat(
  */
 export async function voiceChat(
   audioBuffer: Buffer,
-  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = "alloy",
+  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = PRIMARY_VOICE,
   inputFormat: "wav" | "mp3" = "wav",
   outputFormat: "wav" | "mp3" = "mp3"
 ): Promise<{ transcript: string; audioResponse: Buffer }> {
   const audioBase64 = audioBuffer.toString("base64");
   const response = await openai.chat.completions.create({
-    model: "gpt-audio",
+    model: AUDIO_MODEL,
     modalities: ["text", "audio"],
     audio: { voice, format: outputFormat },
     messages: [{
@@ -149,12 +150,12 @@ export async function voiceChat(
  */
 export async function voiceChatStream(
   audioBuffer: Buffer,
-  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = "alloy",
+  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = PRIMARY_VOICE,
   inputFormat: "wav" | "mp3" = "wav"
 ): Promise<AsyncIterable<{ type: "transcript" | "audio"; data: string }>> {
   const audioBase64 = audioBuffer.toString("base64");
   const stream = await openai.chat.completions.create({
-    model: "gpt-audio",
+    model: AUDIO_MODEL,
     modalities: ["text", "audio"],
     audio: { voice, format: "pcm16" },
     messages: [{
@@ -186,11 +187,11 @@ export async function voiceChatStream(
  */
 export async function textToSpeech(
   text: string,
-  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = "alloy",
+  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = PRIMARY_VOICE,
   format: "wav" | "mp3" | "flac" | "opus" | "pcm16" = "wav"
 ): Promise<Buffer> {
   const response = await openai.chat.completions.create({
-    model: "gpt-audio",
+    model: AUDIO_MODEL,
     modalities: ["text", "audio"],
     audio: { voice, format },
     messages: [
@@ -209,10 +210,10 @@ export async function textToSpeech(
  */
 export async function textToSpeechStream(
   text: string,
-  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = "alloy"
+  voice: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" = PRIMARY_VOICE
 ): Promise<AsyncIterable<string>> {
   const stream = await openai.chat.completions.create({
-    model: "gpt-audio",
+    model: AUDIO_MODEL,
     modalities: ["text", "audio"],
     audio: { voice, format: "pcm16" },
     messages: [
@@ -235,7 +236,7 @@ export async function textToSpeechStream(
 
 /**
  * Speech-to-Text: Transcribes audio using dedicated transcription model.
- * Uses gpt-4o-mini-transcribe for accurate transcription.
+ * Uses the configured TRANSCRIPTION_MODEL for accurate transcription.
  */
 export async function speechToText(
   audioBuffer: Buffer,
@@ -244,14 +245,14 @@ export async function speechToText(
   const file = await toFile(audioBuffer, `audio.${format}`);
   const response = await openai.audio.transcriptions.create({
     file,
-    model: "gpt-4o-mini-transcribe",
+    model: TRANSCRIPTION_MODEL,
   });
   return response.text;
 }
 
 /**
  * Streaming Speech-to-Text: Transcribes audio with real-time streaming.
- * Uses gpt-4o-mini-transcribe for accurate transcription.
+ * Uses the configured TRANSCRIPTION_MODEL for accurate transcription.
  */
 export async function speechToTextStream(
   audioBuffer: Buffer,
@@ -260,7 +261,7 @@ export async function speechToTextStream(
   const file = await toFile(audioBuffer, `audio.${format}`);
   const stream = await openai.audio.transcriptions.create({
     file,
-    model: "gpt-4o-mini-transcribe",
+    model: TRANSCRIPTION_MODEL,
     stream: true,
   });
 
