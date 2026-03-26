@@ -36,8 +36,12 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
+const appUrl = process.env.APP_URL;
 const allowedOrigins = isProduction
-  ? [process.env.APP_ORIGIN || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`]
+  ? [
+      process.env.APP_ORIGIN || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`,
+      ...(appUrl ? [appUrl] : []),
+    ]
   : ["http://localhost:5000", "http://localhost:3000", /\.repl\.co$/, /\.replit\.dev$/];
 
 app.use(cors({

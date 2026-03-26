@@ -96,6 +96,28 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   await setupAuth(app);
   registerAuthRoutes(app);
   registerStripeRoutes(app);
+
+  // Google domain verification route
+  app.get(/^\/google[a-zA-Z0-9_-]+\.html$/, (req: Request, res: Response) => {
+    const verificationContent = process.env.GOOGLE_SITE_VERIFICATION;
+    if (!verificationContent) {
+      return res.status(404).send("Not found");
+    }
+    res.setHeader("Content-Type", "text/html");
+    res.send(verificationContent);
+  });
+
+  // OAuth info endpoint for admin dashboard
+  app.get("/api/config/oauth-info", (req: Request, res: Response) => {
+    const appUrl = process.env.APP_URL || `${req.protocol}://${req.hostname}`;
+    const baseUrl = appUrl.replace(/\/$/, "");
+    res.json({
+      homepageUrl: baseUrl,
+      authorizedJsOrigin: baseUrl,
+      authorizedRedirectUri: `${baseUrl}/api/callback`,
+    });
+  });
+
   app.post("/api/upload", isAuthenticated, (req: MulterRequest, res: Response, next: NextFunction) => {
     upload.single("video")(req, res, async (err: any) => {
       if (err) {

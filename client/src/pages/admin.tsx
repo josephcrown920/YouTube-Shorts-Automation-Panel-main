@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Users, DollarSign, Crown, UserCheck, Loader2, Layers, CheckCircle2 } from "lucide-react";
+import { Users, DollarSign, Crown, UserCheck, Loader2, Layers, CheckCircle2, Copy, Globe } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface AdminUser {
@@ -31,12 +31,29 @@ interface AdminData {
   };
 }
 
+interface OAuthInfo {
+  homepageUrl: string;
+  authorizedJsOrigin: string;
+  authorizedRedirectUri: string;
+}
+
 export default function AdminPage() {
   const { toast } = useToast();
   const { data, isLoading } = useQuery<AdminData>({
     queryKey: ["/api/admin/users"],
     retry: false,
   });
+
+  const { data: oauthInfo } = useQuery<OAuthInfo>({
+    queryKey: ["/api/config/oauth-info"],
+    retry: false,
+  });
+
+  function copyToClipboard(value: string, label: string) {
+    navigator.clipboard.writeText(value).then(() => {
+      toast({ title: `Copied ${label}` });
+    });
+  }
 
   const activateUserMutation = useMutation({
     mutationFn: async (userId: string) => {
@@ -125,6 +142,46 @@ export default function AdminPage() {
             </CardContent>
           </Card>
         </div>
+
+        <Card className="mb-6">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Globe className="w-4 h-4 text-muted-foreground" />
+              <CardTitle className="text-base">Google Cloud Console OAuth URLs</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs text-muted-foreground mb-4">
+              Copy these URLs into your Google Cloud Console OAuth 2.0 client settings to enable Google login on your custom domain.
+            </p>
+            <div className="space-y-3">
+              {[
+                { label: "Homepage URL", key: "homepageUrl" as keyof OAuthInfo },
+                { label: "Authorized JavaScript Origin", key: "authorizedJsOrigin" as keyof OAuthInfo },
+                { label: "Authorized Redirect URI", key: "authorizedRedirectUri" as keyof OAuthInfo },
+              ].map(({ label, key }) => (
+                <div key={key} className="flex items-center gap-2 p-2 rounded-md bg-secondary/30">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-muted-foreground mb-0.5">{label}</p>
+                    <p className="text-sm font-mono truncate" data-testid={`text-oauth-${key}`}>
+                      {oauthInfo ? oauthInfo[key] : "Loading..."}
+                    </p>
+                  </div>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="shrink-0"
+                    disabled={!oauthInfo}
+                    onClick={() => oauthInfo && copyToClipboard(oauthInfo[key], label)}
+                    data-testid={`button-copy-${key}`}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>
