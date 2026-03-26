@@ -5,7 +5,7 @@ interface SubscriptionStatus {
   isAdmin: boolean;
   subscriptionStatus: string;
   hasAccess: boolean;
-  stripeCustomerId: string | null;
+  hasStripeCustomer: boolean;
   trialActive: boolean;
   trialEndsAt: string | null;
   trialExpired: boolean;

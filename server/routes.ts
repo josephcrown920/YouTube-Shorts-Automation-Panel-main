@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
@@ -12,6 +12,27 @@ import fsPromises from "fs/promises";
 import multer from "multer";
 import { spawn, ChildProcess } from "child_process";
 import OpenAI from "openai";
+import { z } from "zod";
+export { isAdminMiddleware } from "./middleware/isAdmin";
+
+const MAX_VIDEO_SIZE_BYTES = 500 * 1024 * 1024;
+
+const ALLOWED_VIDEO_MIME_TYPES = [
+  "video/mp4",
+  "video/quicktime",
+  "video/x-msvideo",
+  "video/x-matroska",
+  "video/webm",
+  "video/x-flv",
+  "video/x-ms-wmv",
+];
+
+function videoFileFilter(_req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) {
+  if (!ALLOWED_VIDEO_MIME_TYPES.includes(file.mimetype)) {
+    return cb(new Error("Invalid file type. Only video files are allowed."));
+  }
+  cb(null, true);
+}
 
 const openaiClient = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -46,21 +67,31 @@ const upload = multer({
     filename: (_req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
       cb(null, `${Date.now()}-${file.originalname}`);
     }
-  })
+  }),
+  fileFilter: videoFileFilter,
+  limits: { fileSize: MAX_VIDEO_SIZE_BYTES },
 });
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   await setupAuth(app);
   registerAuthRoutes(app);
   registerStripeRoutes(app);
-  app.post("/api/upload", isAuthenticated, upload.single("video"), (req: MulterRequest, res: Response) => {
-    if (!req.file) {
-      return res.status(400).json({ message: "No video file provided" });
-    }
-    console.log(`[Upload] Received video: ${req.file.filename}`);
-    res.json({ 
-      message: "Video uploaded successfully to Raw_Videos", 
-      filename: req.file.filename 
+  app.post("/api/upload", isAuthenticated, (req: MulterRequest, res: Response, next: NextFunction) => {
+    upload.single("video")(req, res, (err: any) => {
+      if (err) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return res.status(400).json({ message: "File too large. Maximum size is 500MB." });
+        }
+        return res.status(400).json({ message: err.message || "File upload failed." });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: "No video file provided" });
+      }
+      console.log(`[Upload] Received video: ${req.file.filename}`);
+      res.json({ 
+        message: "Video uploaded successfully to Raw_Videos", 
+        filename: req.file.filename 
+      });
     });
   });
 
@@ -139,8 +170,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  const aiPreviewSchema = z.object({
+    filename: z.string().max(255).optional(),
+  });
+
   app.post("/api/ai/preview", isAuthenticated, async (req, res) => {
-    const { filename } = req.body;
+    const parsed = aiPreviewSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid request body" });
+    }
+    const { filename } = parsed.data;
     const videoName = filename || "sample_video.mp4";
     
     try {
@@ -266,19 +305,37 @@ Respond in this exact JSON format:
     }
   });
 
+  const contactSchema = z.object({
+    email: z.string().email().max(255).optional(),
+    subject: z.string().min(1).max(200),
+    message: z.string().min(1).max(5000),
+  });
+
   app.post("/api/contact", async (req: any, res: Response) => {
-    const { email, subject, message } = req.body;
-    if (!subject || !message) {
+    const parsed = contactSchema.safeParse(req.body);
+    if (!parsed.success) {
       return res.status(400).json({ message: "Subject and message are required" });
     }
+    const { email, subject, message } = parsed.data;
     const senderEmail = email || req.user?.claims?.sub || "anonymous";
     console.log(`[Contact] From: ${senderEmail} | Subject: ${subject} | Message: ${message}`);
     res.json({ success: true });
   });
 
+  const aiChatSchema = z.object({
+    message: z.string().min(1).max(2000),
+    history: z.array(z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string().max(2000),
+    })).max(20).optional(),
+  });
+
   app.post("/api/ai/chat", isAuthenticated, async (req, res) => {
-    const { message, history } = req.body;
-    if (!message) return res.status(400).json({ message: "Message is required" });
+    const parsed = aiChatSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid request body" });
+    }
+    const { message, history } = parsed.data;
 
     try {
 
@@ -434,17 +491,27 @@ If users ask about something unrelated to the platform, politely redirect them t
       filename: (_req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
         cb(null, `${Date.now()}-${file.originalname}`);
       }
-    })
+    }),
+    fileFilter: videoFileFilter,
+    limits: { fileSize: MAX_VIDEO_SIZE_BYTES },
   });
 
-  app.post("/api/vault/upload", isAuthenticated, vaultUpload.single("video"), (req: MulterRequest, res: Response) => {
-    if (!req.file) {
-      return res.status(400).json({ message: "No video file provided" });
-    }
-    console.log(`[Vault] Added video to vault: ${req.file.filename}`);
-    res.json({ 
-      message: "Video added to vault", 
-      filename: req.file.filename 
+  app.post("/api/vault/upload", isAuthenticated, (req: MulterRequest, res: Response, next: NextFunction) => {
+    vaultUpload.single("video")(req, res, (err: any) => {
+      if (err) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return res.status(400).json({ message: "File too large. Maximum size is 500MB." });
+        }
+        return res.status(400).json({ message: err.message || "File upload failed." });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: "No video file provided" });
+      }
+      console.log(`[Vault] Added video to vault: ${req.file.filename}`);
+      res.json({ 
+        message: "Video added to vault", 
+        filename: req.file.filename 
+      });
     });
   });
 
@@ -543,16 +610,27 @@ If users ask about something unrelated to the platform, politely redirect them t
     }
   });
 
+  const schedulerSettingsSchema = z.object({
+    postsPerDay: z.number().int().min(1).max(20).optional(),
+    postTimeHour: z.number().int().min(0).max(23).optional(),
+    cooldownDays: z.number().int().min(1).max(365).optional(),
+    isEnabled: z.boolean().optional(),
+  });
+
   app.post("/api/scheduler/settings", isAuthenticated, async (req, res) => {
     try {
-      const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
+      const parsed = schedulerSettingsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid scheduler settings" });
+      }
+      const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = parsed.data;
       
       const existing = await db.select().from(schedulerSettings).limit(1);
       
       if (existing.length === 0) {
         await db.insert(schedulerSettings).values({
           postsPerDay: postsPerDay || 3,
-          postTimeHour: postTimeHour || 12,
+          postTimeHour: postTimeHour !== undefined ? postTimeHour : 12,
           cooldownDays: cooldownDays || 30,
           isEnabled: isEnabled || false
         });
@@ -560,7 +638,7 @@ If users ask about something unrelated to the platform, politely redirect them t
         await db.update(schedulerSettings)
           .set({
             postsPerDay: postsPerDay || 3,
-            postTimeHour: postTimeHour || 12,
+            postTimeHour: postTimeHour !== undefined ? postTimeHour : 12,
             cooldownDays: cooldownDays || 30,
             isEnabled: isEnabled || false
           })
@@ -805,9 +883,23 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
+  const brandingSchema = z.object({
+    channelName: z.string().max(100).optional().nullable(),
+    niche: z.string().max(100).optional().nullable(),
+    tone: z.string().max(100).optional().nullable(),
+    targetAudience: z.string().max(200).optional().nullable(),
+    keywords: z.string().max(500).optional().nullable(),
+    sampleTitles: z.string().max(2000).optional().nullable(),
+    uploadPrivacy: z.enum(["public", "private", "unlisted"]).optional().nullable(),
+  });
+
   app.put("/api/branding", isAuthenticated, async (req, res) => {
     try {
-      const { channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy } = req.body;
+      const parsed = brandingSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid branding data" });
+      }
+      const { channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy } = parsed.data;
       const rows = await db.select().from(channelBranding).limit(1);
       if (rows.length === 0) {
         const [newRow] = await db.insert(channelBranding).values({

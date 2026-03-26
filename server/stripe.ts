@@ -1,9 +1,11 @@
 import Stripe from "stripe";
 import type { Express, Request, Response } from "express";
 import { isAuthenticated } from "./replit_integrations/auth";
+import { isAdminMiddleware } from "./middleware/isAdmin";
 import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 function getStripe(): Stripe | null {
   if (!process.env.STRIPE_SECRET_KEY) return null;
@@ -139,7 +141,7 @@ export function registerStripeRoutes(app: Express) {
         isAdmin: admin,
         subscriptionStatus: admin ? "active" : (user.subscriptionStatus || "inactive"),
         hasAccess,
-        stripeCustomerId: user.stripeCustomerId,
+        hasStripeCustomer: !!user.stripeCustomerId,
         trialActive,
         trialEndsAt,
         trialExpired,
@@ -328,11 +330,14 @@ export function registerStripeRoutes(app: Express) {
     res.json({ received: true });
   });
 
+  const cryptoPaymentSchema = z.object({ txHash: z.string().min(1).max(200) });
+
   app.post("/api/subscription/crypto-payment", isAuthenticated, async (req: any, res: Response) => {
     try {
+      const parsed = cryptoPaymentSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Transaction hash is required" });
+      const { txHash } = parsed.data;
       const userId = req.user.claims.sub;
-      const { txHash } = req.body;
-      if (!txHash) return res.status(400).json({ message: "Transaction hash is required" });
 
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user) return res.status(404).json({ message: "User not found" });
@@ -350,11 +355,14 @@ export function registerStripeRoutes(app: Express) {
     }
   });
 
+  const bankTransferSchema = z.object({ senderName: z.string().min(1).max(200) });
+
   app.post("/api/subscription/bank-transfer", isAuthenticated, async (req: any, res: Response) => {
     try {
+      const parsed = bankTransferSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Sender name is required" });
+      const { senderName } = parsed.data;
       const userId = req.user.claims.sub;
-      const { senderName } = req.body;
-      if (!senderName) return res.status(400).json({ message: "Sender name is required" });
 
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user) return res.status(404).json({ message: "User not found" });
@@ -372,18 +380,14 @@ export function registerStripeRoutes(app: Express) {
     }
   });
 
-  app.post("/api/admin/activate-user", isAuthenticated, async (req: any, res: Response) => {
+  const activateUserSchema = z.object({ userId: z.string().min(1) });
+
+  app.post("/api/admin/activate-user", isAuthenticated, isAdminMiddleware, async (req: any, res: Response) => {
     try {
-      const adminId = req.user.claims.sub;
-      const [adminUser] = await db.select().from(users).where(eq(users.id, adminId));
-      if (!adminUser || !isAdmin(adminUser.email)) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
+      const parsed = activateUserSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "User ID required" });
 
-      const { userId } = req.body;
-      if (!userId) return res.status(400).json({ message: "User ID required" });
-
-      await db.update(users).set({ subscriptionStatus: "active" }).where(eq(users.id, userId));
+      await db.update(users).set({ subscriptionStatus: "active" }).where(eq(users.id, parsed.data.userId));
       res.json({ success: true, message: "User activated" });
     } catch (error) {
       console.error("Activate user error:", error);
@@ -391,19 +395,20 @@ export function registerStripeRoutes(app: Express) {
     }
   });
 
-  app.get("/api/admin/users", isAuthenticated, async (req: any, res: Response) => {
+  app.get("/api/admin/users", isAuthenticated, isAdminMiddleware, async (_req: any, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
-      const [currentUser] = await db.select().from(users).where(eq(users.id, userId));
-      if (!currentUser || !isAdmin(currentUser.email)) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
-
       const allUsers = await db.select().from(users);
-      const adminEmails = (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map(e => e.trim());
 
       const usersWithRole = allUsers.map(u => ({
-        ...u,
+        id: u.id,
+        email: u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        subscriptionStatus: u.subscriptionStatus,
+        storiesAddon: u.storiesAddon,
+        storiesAddonStatus: u.storiesAddonStatus,
+        trialStartedAt: u.trialStartedAt,
+        createdAt: u.createdAt,
         isAdmin: isAdmin(u.email),
         hasAccess: isAdmin(u.email) || u.subscriptionStatus === "active",
       }));
@@ -458,11 +463,14 @@ export function registerStripeRoutes(app: Express) {
     }
   });
 
+  const storiesCryptoSchema = z.object({ txHash: z.string().min(1).max(200) });
+
   app.post("/api/stories/crypto-payment", isAuthenticated, async (req: any, res: Response) => {
     try {
+      const parsed = storiesCryptoSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Transaction hash is required" });
+      const { txHash } = parsed.data;
       const userId = req.user.claims.sub;
-      const { txHash } = req.body;
-      if (!txHash) return res.status(400).json({ message: "Transaction hash is required" });
 
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user) return res.status(404).json({ message: "User not found" });
@@ -480,11 +488,14 @@ export function registerStripeRoutes(app: Express) {
     }
   });
 
+  const storiesBankSchema = z.object({ senderName: z.string().min(1).max(200) });
+
   app.post("/api/stories/bank-transfer", isAuthenticated, async (req: any, res: Response) => {
     try {
+      const parsed = storiesBankSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Sender name is required" });
+      const { senderName } = parsed.data;
       const userId = req.user.claims.sub;
-      const { senderName } = req.body;
-      if (!senderName) return res.status(400).json({ message: "Sender name is required" });
 
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user) return res.status(404).json({ message: "User not found" });
@@ -502,21 +513,17 @@ export function registerStripeRoutes(app: Express) {
     }
   });
 
-  app.post("/api/admin/activate-stories", isAuthenticated, async (req: any, res: Response) => {
-    try {
-      const adminId = req.user.claims.sub;
-      const [adminUser] = await db.select().from(users).where(eq(users.id, adminId));
-      if (!adminUser || !isAdmin(adminUser.email)) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
+  const activateStoriesSchema = z.object({ userId: z.string().min(1) });
 
-      const { userId } = req.body;
-      if (!userId) return res.status(400).json({ message: "User ID required" });
+  app.post("/api/admin/activate-stories", isAuthenticated, isAdminMiddleware, async (req: any, res: Response) => {
+    try {
+      const parsed = activateStoriesSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "User ID required" });
 
       await db.update(users).set({
         storiesAddon: true,
         storiesAddonStatus: "active",
-      }).where(eq(users.id, userId));
+      }).where(eq(users.id, parsed.data.userId));
 
       res.json({ success: true, message: "Stories add-on activated" });
     } catch (error) {

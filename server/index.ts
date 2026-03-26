@@ -4,6 +4,8 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 import compression from "compression";
 import rateLimit from "express-rate-limit";
+import helmet from "helmet";
+import cors from "cors";
 
 const app = express();
 const httpServer = createServer(app);
@@ -15,6 +17,35 @@ declare module "http" {
 }
 
 app.use(compression());
+
+const isProduction = process.env.NODE_ENV === "production";
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:", "https:"],
+      connectSrc: ["'self'", "https:"],
+      fontSrc: ["'self'", "https:", "data:"],
+      objectSrc: ["'none'"],
+      frameSrc: ["'none'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}));
+
+const allowedOrigins = isProduction
+  ? [process.env.APP_ORIGIN || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`]
+  : ["http://localhost:5000", "http://localhost:3000", /\.repl\.co$/, /\.replit\.dev$/];
+
+app.use(cors({
+  origin: allowedOrigins,
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "stripe-signature"],
+}));
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -43,6 +74,12 @@ const uploadLimiter = rateLimit({
   message: { message: "Upload rate limit reached, please wait." },
 });
 
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { message: "Too many admin requests, please try again later." },
+});
+
 app.use("/api/", apiLimiter);
 app.use("/api/login", authLimiter);
 app.use("/api/auth", authLimiter);
@@ -50,6 +87,8 @@ app.use("/api/ai/", aiLimiter);
 app.use("/api/chat", aiLimiter);
 app.use("/api/greeting", aiLimiter);
 app.use("/api/upload", uploadLimiter);
+app.use("/api/vault/upload", uploadLimiter);
+app.use("/api/admin/", adminLimiter);
 
 app.use(
   express.json({
@@ -114,7 +153,7 @@ app.use((req, res, next) => {
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
-  if (process.env.NODE_ENV === "production") {
+  if (isProduction) {
     serveStatic(app);
   } else {
     const { setupVite } = await import("./vite");
