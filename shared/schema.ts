@@ -110,6 +110,49 @@ export const referrals = pgTable("referrals", {
   index("idx_referrals_referral_code").on(table.referralCode),
 ]);
 
+export const pitchTargets = pgTable("pitch_targets", {
+  id: serial("id").primaryKey(),
+  targetName: text("target_name").notNull(),
+  platform: text("platform").notNull(),
+  contactInfo: text("contact_info").notNull(),
+  contentBeingPitched: text("content_being_pitched").notNull(),
+  niche: text("niche").default(""),
+  status: text("status").notNull().default("not_sent"),
+  lastContactedDate: timestamp("last_contacted_date"),
+  nextFollowUpDate: timestamp("next_follow_up_date"),
+  generatedPitchText: text("generated_pitch_text"),
+  notes: text("notes").default(""),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const pitchSchedulerSettings = pgTable("pitch_scheduler_settings", {
+  id: serial("id").primaryKey(),
+  pitchesPerDay: integer("pitches_per_day").default(5),
+  followUpIntervalDays: integer("follow_up_interval_days").default(7),
+  dailyPitchCount: integer("daily_pitch_count").default(0),
+  lastPitchDate: timestamp("last_pitch_date"),
+});
+
+export const pitchHistory = pgTable("pitch_history", {
+  id: serial("id").primaryKey(),
+  pitchTargetId: integer("pitch_target_id").notNull(),
+  action: text("action").notNull(),
+  note: text("note").default(""),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertPitchTargetSchema = createInsertSchema(pitchTargets).omit({ id: true, createdAt: true });
+export type PitchTarget = typeof pitchTargets.$inferSelect;
+export type InsertPitchTarget = z.infer<typeof insertPitchTargetSchema>;
+
+export const insertPitchSchedulerSettingsSchema = createInsertSchema(pitchSchedulerSettings).omit({ id: true });
+export type PitchSchedulerSettings = typeof pitchSchedulerSettings.$inferSelect;
+export type InsertPitchSchedulerSettings = z.infer<typeof insertPitchSchedulerSettingsSchema>;
+
+export const insertPitchHistorySchema = createInsertSchema(pitchHistory).omit({ id: true, createdAt: true });
+export type PitchHistory = typeof pitchHistory.$inferSelect;
+export type InsertPitchHistory = z.infer<typeof insertPitchHistorySchema>;
+
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });
 export const insertSchedulerSettingsSchema = createInsertSchema(schedulerSettings).omit({ id: true });

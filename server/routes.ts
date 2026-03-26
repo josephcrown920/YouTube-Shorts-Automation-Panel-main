@@ -1094,5 +1094,241 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
+  // Admin: Pitching tool routes
+  async function requireAdmin(req: any, res: Response): Promise<boolean> {
+    const userId = req.user?.claims?.sub;
+    if (!userId) { res.status(401).json({ message: "Unauthorized" }); return false; }
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    const adminEmails = (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map((e: string) => e.trim());
+    const isAdminUser = user?.email ? adminEmails.includes(user.email.toLowerCase()) : false;
+    if (!isAdminUser) { res.status(403).json({ message: "Forbidden" }); return false; }
+    return true;
+  }
+
+  app.get("/api/admin/pitching/targets", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const targets = await storage.getPitchTargets();
+      res.json(targets);
+    } catch (error) {
+      console.error("Get pitch targets error:", error);
+      res.status(500).json({ message: "Failed to fetch pitch targets" });
+    }
+  });
+
+  app.post("/api/admin/pitching/targets", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const { targetName, platform, contactInfo, contentBeingPitched, niche, notes } = req.body;
+      if (!targetName || !platform || !contactInfo || !contentBeingPitched) {
+        return res.status(400).json({ message: "targetName, platform, contactInfo, and contentBeingPitched are required" });
+      }
+      const target = await storage.createPitchTarget({
+        targetName,
+        platform,
+        contactInfo,
+        contentBeingPitched,
+        niche: niche || "",
+        notes: notes || "",
+        status: "not_sent",
+        lastContactedDate: null,
+        nextFollowUpDate: null,
+        generatedPitchText: null,
+      });
+      res.json(target);
+    } catch (error) {
+      console.error("Create pitch target error:", error);
+      res.status(500).json({ message: "Failed to create pitch target" });
+    }
+  });
+
+  app.patch("/api/admin/pitching/targets/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+
+      const oldTarget = await storage.getPitchTarget(id);
+      const updates = req.body;
+      const target = await storage.updatePitchTarget(id, updates);
+
+      if (updates.status && oldTarget && updates.status !== oldTarget.status) {
+        await storage.addPitchHistory({
+          pitchTargetId: id,
+          action: `Status changed from ${oldTarget.status} to ${updates.status}`,
+          note: "",
+        });
+
+        if (updates.status === "pitched" || updates.status === "followed_up") {
+          const schedulerSets = await storage.getPitchSchedulerSettings();
+          const today = new Date().toDateString();
+          const lastDate = schedulerSets?.lastPitchDate ? new Date(schedulerSets.lastPitchDate).toDateString() : null;
+          const newCount = lastDate === today ? (schedulerSets?.dailyPitchCount ?? 0) + 1 : 1;
+          await storage.updatePitchSchedulerSettings({
+            dailyPitchCount: newCount,
+            lastPitchDate: new Date(),
+          });
+        }
+      }
+
+      res.json(target);
+    } catch (error) {
+      console.error("Update pitch target error:", error);
+      res.status(500).json({ message: "Failed to update pitch target" });
+    }
+  });
+
+  app.delete("/api/admin/pitching/targets/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      await storage.deletePitchTarget(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete pitch target error:", error);
+      res.status(500).json({ message: "Failed to delete pitch target" });
+    }
+  });
+
+  app.post("/api/admin/pitching/targets/:id/generate-pitch", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      
+      const target = await storage.getPitchTarget(id);
+      if (!target) return res.status(404).json({ message: "Pitch target not found" });
+
+      const prompt = `You are a music/video promotion specialist. Write a personalized, professional pitch message to a playlist curator or content creator.
+
+Target details:
+- Name/Channel: ${target.targetName}
+- Platform: ${target.platform}
+- Their niche/focus: ${target.niche || "general content"}
+
+Content being pitched:
+${target.contentBeingPitched}
+
+Write a compelling, concise pitch message (150-250 words) that:
+1. Opens with a personalized compliment referencing their specific platform/niche
+2. Briefly introduces the content being pitched
+3. Explains why it's a great fit for their audience/playlist
+4. Includes a clear, low-pressure call to action
+5. Has a professional but friendly tone
+
+Return ONLY the pitch message text, no subject line or metadata.`;
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 400,
+      });
+
+      const pitchText = response.choices[0]?.message?.content?.trim() || "";
+      const updated = await storage.updatePitchTarget(id, { generatedPitchText: pitchText });
+      await storage.addPitchHistory({
+        pitchTargetId: id,
+        action: "AI pitch generated",
+        note: "",
+      });
+      res.json(updated);
+    } catch (error: any) {
+      console.error("Generate pitch error:", error);
+      res.status(500).json({ message: "Failed to generate pitch" });
+    }
+  });
+
+  app.get("/api/admin/pitching/scheduler", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const settings = await storage.getPitchSchedulerSettings();
+      const result = settings || { pitchesPerDay: 5, followUpIntervalDays: 7, dailyPitchCount: 0, lastPitchDate: null };
+      const today = new Date().toDateString();
+      const lastDate = result.lastPitchDate ? new Date(result.lastPitchDate).toDateString() : null;
+      const todayCount = lastDate === today ? (result.dailyPitchCount ?? 0) : 0;
+      res.json({ ...result, todayPitchCount: todayCount });
+    } catch (error) {
+      console.error("Get pitch scheduler error:", error);
+      res.status(500).json({ message: "Failed to fetch scheduler settings" });
+    }
+  });
+
+  app.post("/api/admin/pitching/scheduler", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const { pitchesPerDay, followUpIntervalDays } = req.body;
+      const settings = await storage.updatePitchSchedulerSettings({
+        pitchesPerDay: pitchesPerDay ?? 5,
+        followUpIntervalDays: followUpIntervalDays ?? 7,
+      });
+      res.json(settings);
+    } catch (error) {
+      console.error("Update pitch scheduler error:", error);
+      res.status(500).json({ message: "Failed to update scheduler settings" });
+    }
+  });
+
+  app.get("/api/admin/pitching/history/:targetId", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const targetId = parseInt(req.params.targetId);
+      if (isNaN(targetId)) return res.status(400).json({ message: "Invalid target ID" });
+      const history = await storage.getPitchHistory(targetId);
+      res.json(history);
+    } catch (error) {
+      console.error("Get pitch history error:", error);
+      res.status(500).json({ message: "Failed to fetch pitch history" });
+    }
+  });
+
+  app.post("/api/admin/pitching/auto-advance", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      if (!await requireAdmin(req, res)) return;
+      const settings = await storage.getPitchSchedulerSettings();
+      const followUpDays = settings?.followUpIntervalDays ?? 7;
+      const maxPerDay = settings?.pitchesPerDay ?? 5;
+      const today = new Date().toDateString();
+      const lastDate = settings?.lastPitchDate ? new Date(settings.lastPitchDate).toDateString() : null;
+      let todayCount = lastDate === today ? (settings?.dailyPitchCount ?? 0) : 0;
+
+      const targets = await storage.getPitchTargets();
+      let advanced = 0;
+
+      for (const target of targets) {
+        if (todayCount >= maxPerDay) break;
+        if (target.status !== "pitched" && target.status !== "followed_up") continue;
+        const lastContact = target.lastContactedDate ? new Date(target.lastContactedDate) : null;
+        if (!lastContact) continue;
+        const daysSince = Math.floor((Date.now() - lastContact.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysSince >= followUpDays) {
+          const now = new Date();
+          await storage.updatePitchTarget(target.id, {
+            status: "followed_up",
+            lastContactedDate: now,
+            nextFollowUpDate: new Date(now.getTime() + followUpDays * 24 * 60 * 60 * 1000),
+          });
+          await storage.addPitchHistory({
+            pitchTargetId: target.id,
+            action: `Auto-advanced: follow-up due (${daysSince} days since last contact)`,
+            note: "",
+          });
+          advanced++;
+          todayCount++;
+        }
+      }
+
+      await storage.updatePitchSchedulerSettings({
+        dailyPitchCount: todayCount,
+        lastPitchDate: new Date(),
+      });
+
+      res.json({ success: true, advanced });
+    } catch (error) {
+      console.error("Auto-advance error:", error);
+      res.status(500).json({ message: "Failed to auto-advance follow-ups" });
+    }
+  });
+
   return httpServer;
 }
