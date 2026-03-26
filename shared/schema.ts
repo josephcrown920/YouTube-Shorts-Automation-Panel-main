@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, index, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -97,10 +97,24 @@ export const insertCrossPostLogSchema = createInsertSchema(crossPostLog).omit({ 
 export type CrossPostLog = typeof crossPostLog.$inferSelect;
 export type InsertCrossPostLog = z.infer<typeof insertCrossPostLogSchema>;
 
+export const referrals = pgTable("referrals", {
+  id: serial("id").primaryKey(),
+  referrerId: varchar("referrer_id").notNull(),
+  referredId: varchar("referred_id").notNull().unique(),
+  referralCode: varchar("referral_code").notNull(),
+  converted: boolean("converted").default(false),
+  convertedAt: timestamp("converted_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_referrals_referrer_id").on(table.referrerId),
+  index("idx_referrals_referral_code").on(table.referralCode),
+]);
+
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });
 export const insertSchedulerSettingsSchema = createInsertSchema(schedulerSettings).omit({ id: true });
 export const insertChannelBrandingSchema = createInsertSchema(channelBranding).omit({ id: true });
+export const insertReferralSchema = createInsertSchema(referrals).omit({ id: true });
 
 export type Short = typeof shorts.$inferSelect;
 export type InsertShort = z.infer<typeof insertShortSchema>;
@@ -110,3 +124,5 @@ export type SchedulerSettings = typeof schedulerSettings.$inferSelect;
 export type InsertSchedulerSettings = z.infer<typeof insertSchedulerSettingsSchema>;
 export type ChannelBranding = typeof channelBranding.$inferSelect;
 export type InsertChannelBranding = z.infer<typeof insertChannelBrandingSchema>;
+export type Referral = typeof referrals.$inferSelect;
+export type InsertReferral = z.infer<typeof insertReferralSchema>;

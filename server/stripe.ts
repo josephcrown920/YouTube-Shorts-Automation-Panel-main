@@ -3,9 +3,10 @@ import type { Express, Request, Response } from "express";
 import { isAuthenticated } from "./replit_integrations/auth";
 import { isAdminMiddleware } from "./middleware/isAdmin";
 import { db } from "./db";
-import { users } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { users, referrals } from "@shared/schema";
+import { eq, count, and } from "drizzle-orm";
 import { z } from "zod";
+import crypto from "crypto";
 
 function getStripe(): Stripe | null {
   if (!process.env.STRIPE_SECRET_KEY) return null;
@@ -26,14 +27,17 @@ interface GeoPricing {
   storiesDisplay: string;
 }
 
+const STORIES_ADDON_AMOUNT = 100;
+const STORIES_ADDON_DISPLAY = "$1.00";
+
 const REGION_PRICING: Record<string, GeoPricing> = {
-  africa: { region: "africa", currency: "usd", amount: 200, symbol: "$", display: "$2", cryptoAmount: "$2", storiesAmount: 50, storiesDisplay: "$0.50" },
-  asia: { region: "asia", currency: "usd", amount: 300, symbol: "$", display: "$3", cryptoAmount: "$3", storiesAmount: 100, storiesDisplay: "$1" },
-  south_america: { region: "south_america", currency: "usd", amount: 300, symbol: "$", display: "$3", cryptoAmount: "$3", storiesAmount: 100, storiesDisplay: "$1" },
-  europe: { region: "europe", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
-  north_america: { region: "north_america", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
-  oceania: { region: "oceania", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
-  default: { region: "default", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: 100, storiesDisplay: "$1" },
+  africa: { region: "africa", currency: "usd", amount: 200, symbol: "$", display: "$2", cryptoAmount: "$2", storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY },
+  asia: { region: "asia", currency: "usd", amount: 300, symbol: "$", display: "$3", cryptoAmount: "$3", storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY },
+  south_america: { region: "south_america", currency: "usd", amount: 300, symbol: "$", display: "$3", cryptoAmount: "$3", storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY },
+  europe: { region: "europe", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY },
+  north_america: { region: "north_america", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY },
+  oceania: { region: "oceania", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY },
+  default: { region: "default", currency: "usd", amount: 500, symbol: "$", display: "$5", cryptoAmount: "$5", storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY },
 };
 
 const COUNTRY_TO_REGION: Record<string, string> = {
@@ -281,11 +285,24 @@ export function registerStripeRoutes(app: Express) {
       switch (event.type) {
         case "checkout.session.completed": {
           const session = event.data.object as Stripe.Checkout.Session;
-          if (session.metadata?.userId && session.subscription) {
+          if (session.metadata?.userId && session.metadata?.type === "stories_addon") {
+            await db.update(users).set({
+              storiesAddon: true,
+              storiesAddonStatus: "active",
+            }).where(eq(users.id, session.metadata.userId));
+            await db.update(referrals).set({
+              converted: true,
+              convertedAt: new Date(),
+            }).where(eq(referrals.referredId, session.metadata.userId));
+          } else if (session.metadata?.userId && session.subscription) {
             await db.update(users).set({
               stripeSubscriptionId: session.subscription as string,
               subscriptionStatus: "active",
             }).where(eq(users.id, session.metadata.userId));
+            await db.update(referrals).set({
+              converted: true,
+              convertedAt: new Date(),
+            }).where(eq(referrals.referredId, session.metadata.userId));
           }
           break;
         }
@@ -529,6 +546,192 @@ export function registerStripeRoutes(app: Express) {
     } catch (error) {
       console.error("Activate stories error:", error);
       res.status(500).json({ message: "Failed to activate stories add-on" });
+    }
+  });
+
+  app.post("/api/stories/create-checkout", isAuthenticated, async (req: any, res: Response) => {
+    const stripe = getStripe();
+    if (!stripe) return res.status(500).json({ message: "Stripe is not configured" });
+
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      let customerId = user.stripeCustomerId;
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          email: user.email || undefined,
+          name: [user.firstName, user.lastName].filter(Boolean).join(" ") || undefined,
+          metadata: { userId },
+        });
+        customerId = customer.id;
+        await db.update(users).set({ stripeCustomerId: customerId }).where(eq(users.id, userId));
+      }
+
+      const session = await stripe.checkout.sessions.create({
+        customer: customerId,
+        mode: "payment",
+        line_items: [{
+          price_data: {
+            currency: "usd",
+            product_data: { name: "Share to Story & Snapchat Add-on", description: "Unlock cross-posting to Instagram Stories and Snapchat" },
+            unit_amount: STORIES_ADDON_AMOUNT,
+          },
+          quantity: 1,
+        }],
+        success_url: `${req.protocol}://${req.hostname}/?stories=success`,
+        cancel_url: `${req.protocol}://${req.hostname}/subscribe?stories=cancelled`,
+        metadata: { userId, type: "stories_addon" },
+      });
+
+      res.json({ url: session.url });
+    } catch (error: any) {
+      console.error("Stories checkout error:", error);
+      res.status(500).json({ message: "Failed to create checkout session" });
+    }
+  });
+
+  app.get("/api/pricing", async (req: any, res: Response) => {
+    try {
+      const forwarded = req.headers["x-forwarded-for"];
+      const ip = forwarded ? (forwarded as string).split(",")[0].trim() : req.ip;
+
+      let countryCode = "US";
+      try {
+        const geoRes = await fetch(`http://ip-api.com/json/${ip}?fields=countryCode`);
+        if (geoRes.ok) {
+          const geoData = await geoRes.json() as any;
+          if (geoData.countryCode) countryCode = geoData.countryCode;
+        }
+      } catch {
+        countryCode = "US";
+      }
+
+      const region = getRegionFromCountry(countryCode);
+      const pricing = getPricing(region);
+
+      res.json({
+        countryCode,
+        region: pricing.region,
+        currency: pricing.currency,
+        amount: pricing.amount,
+        display: pricing.display,
+        symbol: pricing.symbol,
+        storiesAmount: STORIES_ADDON_AMOUNT,
+        storiesDisplay: STORIES_ADDON_DISPLAY,
+      });
+    } catch (error) {
+      res.json({ countryCode: "US", ...REGION_PRICING.default, storiesAmount: STORIES_ADDON_AMOUNT, storiesDisplay: STORIES_ADDON_DISPLAY });
+    }
+  });
+
+  function generateReferralCode(): string {
+    return crypto.randomBytes(6).toString("hex");
+  }
+
+  app.get("/api/referral/my-code", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      let [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      if (!user.referralCode) {
+        const code = generateReferralCode();
+        await db.update(users).set({ referralCode: code }).where(eq(users.id, userId));
+        user = { ...user, referralCode: code };
+      }
+
+      const baseUrl = `${req.protocol}://${req.hostname}`;
+      const referralLink = `${baseUrl}/?ref=${user.referralCode}`;
+
+      const referralStats = await db.select().from(referrals).where(eq(referrals.referrerId, userId));
+      const totalReferrals = referralStats.length;
+      const convertedReferrals = referralStats.filter(r => r.converted).length;
+
+      res.json({
+        referralCode: user.referralCode,
+        referralLink,
+        totalReferrals,
+        convertedReferrals,
+      });
+    } catch (error) {
+      console.error("Referral code error:", error);
+      res.status(500).json({ message: "Failed to get referral code" });
+    }
+  });
+
+  app.post("/api/referral/track", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const { referralCode } = req.body;
+      if (!referralCode || typeof referralCode !== "string" || referralCode.length > 24 || !/^[a-f0-9]+$/i.test(referralCode)) {
+        return res.status(400).json({ message: "Invalid referral code" });
+      }
+
+      const referredUserId = req.user.claims.sub;
+
+      const [referrer] = await db.select().from(users).where(eq(users.referralCode, referralCode));
+      if (!referrer) return res.status(404).json({ message: "Invalid referral code" });
+
+      if (referrer.id === referredUserId) {
+        return res.status(400).json({ message: "Cannot refer yourself" });
+      }
+
+      await db.insert(referrals).values({
+        referrerId: referrer.id,
+        referredId: referredUserId,
+        referralCode,
+        converted: false,
+      }).onConflictDoNothing();
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Referral track error:", error);
+      res.status(500).json({ message: "Failed to track referral" });
+    }
+  });
+
+  app.get("/api/admin/referrals", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const adminId = req.user.claims.sub;
+      const [adminUser] = await db.select().from(users).where(eq(users.id, adminId));
+      if (!adminUser || !isAdmin(adminUser.email)) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
+      const allReferrals = await db.select().from(referrals);
+      const totalReferrals = allReferrals.length;
+      const convertedReferrals = allReferrals.filter(r => r.converted).length;
+
+      const referrerIds = [...new Set(allReferrals.map(r => r.referrerId))];
+      const referrerStats = await Promise.all(
+        referrerIds.map(async (referrerId) => {
+          const [referrerUser] = await db.select({
+            id: users.id,
+            email: users.email,
+            firstName: users.firstName,
+            lastName: users.lastName,
+          }).from(users).where(eq(users.id, referrerId));
+          const userReferrals = allReferrals.filter(r => r.referrerId === referrerId);
+          return {
+            referrerId,
+            email: referrerUser?.email || "Unknown",
+            name: [referrerUser?.firstName, referrerUser?.lastName].filter(Boolean).join(" ") || "Unknown",
+            totalReferrals: userReferrals.length,
+            convertedReferrals: userReferrals.filter(r => r.converted).length,
+          };
+        })
+      );
+
+      res.json({
+        totalReferrals,
+        convertedReferrals,
+        referrerStats: referrerStats.sort((a, b) => b.totalReferrals - a.totalReferrals),
+        recentReferrals: allReferrals.slice(-20).reverse(),
+      });
+    } catch (error) {
+      console.error("Admin referrals error:", error);
+      res.status(500).json({ message: "Failed to fetch referrals" });
     }
   });
 }

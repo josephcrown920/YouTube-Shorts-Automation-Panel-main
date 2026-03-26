@@ -1,9 +1,100 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Youtube, Zap, BarChart3, Upload, Star } from "lucide-react";
+import { Youtube, Zap, BarChart3, Upload, Star, Share2, Copy, CheckCircle2 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { useToast } from "@/hooks/use-toast";
+
+interface ReferralData {
+  referralCode: string;
+  referralLink: string;
+  totalReferrals: number;
+  convertedReferrals: number;
+}
+
+function ReferralBanner() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
+
+  const { data: referralData } = useQuery<ReferralData>({
+    queryKey: ["/api/referral/my-code"],
+    enabled: !!user,
+  });
+
+  if (!user || !referralData) return null;
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(referralData.referralLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    toast({ title: "Link copied!", description: "Share it with fellow creators." });
+  };
+
+  return (
+    <div className="fixed bottom-4 right-4 z-50 max-w-sm" data-testid="referral-banner">
+      <Card className="border-primary/30 shadow-lg">
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="bg-primary/10 p-2 rounded-md shrink-0">
+              <Share2 className="w-4 h-4 text-primary" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold mb-0.5">Refer a Creator</p>
+              <p className="text-xs text-muted-foreground mb-2">
+                Share your link and help fellow creators grow.
+                {referralData.totalReferrals > 0 && (
+                  <span className="ml-1 text-primary font-medium">
+                    {referralData.totalReferrals} referred, {referralData.convertedReferrals} converted
+                  </span>
+                )}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <code className="flex-1 text-[10px] bg-muted px-2 py-1 rounded truncate" data-testid="text-referral-link">
+                  {referralData.referralLink}
+                </code>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="h-6 w-6 shrink-0"
+                  onClick={copyLink}
+                  data-testid="button-copy-referral-link"
+                >
+                  {copied ? <CheckCircle2 className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function ReferralWelcomeBanner({ referralCode }: { referralCode: string }) {
+  return (
+    <div className="bg-primary/10 border border-primary/20 rounded-md px-4 py-3 text-center text-sm mb-6" data-testid="referral-welcome-banner">
+      <span className="font-medium text-primary">You were referred by a creator!</span>
+      <span className="text-muted-foreground ml-1">Sign up and get started with your free 30-minute trial.</span>
+    </div>
+  );
+}
 
 export default function LandingPage() {
+  const { user } = useAuth();
+  const [refCode, setRefCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("ref");
+    if (ref) {
+      setRefCode(ref);
+      sessionStorage.setItem("referralCode", ref);
+    }
+  }, []);
+
   return (
     <div className="min-h-screen w-full bg-background text-foreground flex flex-col">
       <nav className="fixed top-0 left-0 right-0 z-50 backdrop-blur-md bg-background/80 border-b border-border">
@@ -23,6 +114,7 @@ export default function LandingPage() {
       <main className="flex-1 flex flex-col items-center justify-center px-6 pt-14">
         <div className="max-w-3xl mx-auto w-full py-16 md:py-24">
           <div className="text-center mb-12">
+            {refCode && <ReferralWelcomeBanner referralCode={refCode} />}
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-secondary text-muted-foreground text-xs font-medium mb-6">
               <Zap className="w-3 h-3" />
               Automated YouTube Shorts Engine
@@ -151,6 +243,8 @@ export default function LandingPage() {
           <a href="/contact" className="hover:underline" data-testid="link-contact-footer">Contact Us</a>
         </div>
       </footer>
+
+      <ReferralBanner />
     </div>
   );
 }

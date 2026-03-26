@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
-import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen, Sparkles, RefreshCw } from "lucide-react";
+import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen, Sparkles, RefreshCw, Share2, Copy, CheckCircle2, Users } from "lucide-react";
 
 interface SchedulerSettings {
   postsPerDay: number;
@@ -21,6 +21,91 @@ interface VaultVideo {
   filename: string;
   size: number;
   addedAt: string;
+}
+
+interface ReferralData {
+  referralCode: string;
+  referralLink: string;
+  totalReferrals: number;
+  convertedReferrals: number;
+}
+
+function ReferralSection() {
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
+
+  const { data: referralData, isLoading } = useQuery<ReferralData>({
+    queryKey: ["/api/referral/my-code"],
+  });
+
+  const copyLink = () => {
+    if (!referralData?.referralLink) return;
+    navigator.clipboard.writeText(referralData.referralLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    toast({ title: "Referral link copied!", description: "Share it with fellow creators." });
+  };
+
+  if (isLoading) {
+    return (
+      <Card className="bg-[#1a1a1a] border-[#333]">
+        <CardContent className="pt-6 text-center">
+          <div className="animate-spin w-6 h-6 border-2 border-red-500 border-t-transparent rounded-full mx-auto" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="bg-[#1a1a1a] border-[#333]">
+      <CardHeader>
+        <CardTitle className="text-white flex items-center gap-2">
+          <Share2 className="w-5 h-5 text-red-500" />
+          Refer a Creator
+        </CardTitle>
+        <CardDescription>Share your referral link to invite other creators to the platform.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="bg-[#0f0f0f] rounded-lg p-3 text-center">
+            <p className="text-2xl font-bold text-white" data-testid="text-total-referrals">{referralData?.totalReferrals || 0}</p>
+            <p className="text-xs text-gray-500 flex items-center justify-center gap-1 mt-1">
+              <Users className="w-3 h-3" />
+              Total Referred
+            </p>
+          </div>
+          <div className="bg-[#0f0f0f] rounded-lg p-3 text-center">
+            <p className="text-2xl font-bold text-white" data-testid="text-converted-referrals">{referralData?.convertedReferrals || 0}</p>
+            <p className="text-xs text-gray-500 flex items-center justify-center gap-1 mt-1">
+              <CheckCircle2 className="w-3 h-3" />
+              Converted
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-gray-300 text-xs">Your Referral Link</Label>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 text-xs bg-[#0f0f0f] border border-[#333] px-3 py-2 rounded-md truncate text-gray-300" data-testid="text-referral-link-settings">
+              {referralData?.referralLink || "Loading..."}
+            </code>
+            <Button
+              size="icon"
+              variant="outline"
+              className="border-[#333] hover:bg-[#333] shrink-0"
+              onClick={copyLink}
+              data-testid="button-copy-referral"
+            >
+              {copied ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4 text-gray-300" />}
+            </Button>
+          </div>
+          <p className="text-xs text-gray-500">
+            Share this link with other creators. When they sign up and subscribe, your referral is counted.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function SettingsPage() {
@@ -345,6 +430,8 @@ export default function SettingsPage() {
           <p>6. <strong className="text-white">30-day cooldown</strong> prevents the same video from reposting</p>
         </CardContent>
       </Card>
+
+      <ReferralSection />
     </div>
   );
 }

@@ -72,19 +72,35 @@ Preferred communication style: Simple, everyday language.
 - **Client Auth**: `client/src/hooks/use-auth.ts` provides React hook for auth state
 
 ### Stories Hub (Multi-Platform Add-on)
-- **Price**: $1/month add-on on top of the $5/month base subscription ($6/month total)
+- **Price**: Flat $1.00 USD one-time payment regardless of region (not affected by geo-pricing)
+- **Stripe checkout**: `/api/stories/create-checkout` charges exactly 100 cents USD
 - **Platforms**: Instagram Stories, TikTok Stories, Snapchat Stories, Facebook Stories
-- **Payment**: Same crypto (USDC/USDT) + Nigerian bank transfer (UBA) flow as base subscription
+- **Payment**: Stripe checkout, crypto (USDC/USDT) + Nigerian bank transfer (UBA)
 - **Schema Fields**: `storiesAddon` (boolean) and `storiesAddonStatus` (varchar) on users table
 - **Platform Connections**: Stored in `platform_connections` table, scoped by userId, tokens never exposed to frontend
 - **Admin**: Can activate Stories add-on for users via admin dashboard
 - **Owner emails get free access** to Stories add-on (same admin emails)
 
+### Referral System
+- **Referral codes**: Auto-generated hex codes stored as `referralCode` on users table
+- **Referral table**: `referrals` table tracks referrerId, referredId, referralCode, converted status
+- **Flow**: Landing page captures `?ref=` param into sessionStorage, tracked after login via `/api/referral/track`
+- **UI**: Settings page shows referral link + stats. Landing page shows "Referred by a creator!" banner for ref visitors
+- **Admin**: Admin dashboard shows referral program stats (total referrals, conversions, top referrers)
+- **Conversion tracking**: Webhook marks referrals as converted when referred user completes subscription or stories checkout
+
+### Geo-Pricing
+- **Endpoint**: `/api/pricing` returns detected region and localized price
+- **Subscribe page**: Shows "Pricing for your region: [Region]" label with geo-detected price
+- **Detection**: Server-side IP-based geo detection via ip-api.com
+- **Regions**: Africa ($2), Asia ($3), South America ($3), Europe ($5), North America ($5), Oceania ($5)
+
 ### Database Schema
-- **Users Table** (auth): Managed by Replit Auth with id (varchar UUID), email, firstName, lastName, profileImageUrl, storiesAddon, storiesAddonStatus, timestamps
+- **Users Table** (auth): Managed by Replit Auth with id (varchar UUID), email, firstName, lastName, profileImageUrl, storiesAddon, storiesAddonStatus, referralCode (unique), timestamps
 - **Sessions Table**: Stores authentication sessions (managed by connect-pg-simple)
 - **Shorts Table**: Tracks uploaded shorts with filename, youtube_id, title, description, views, upload_time, processed status
 - **Platform Connections Table**: Stores OAuth tokens for Instagram, TikTok, Snapchat, Facebook per user
+- **Referrals Table**: Tracks referrer/referred relationships with referrerId, referredId (unique), referralCode, converted status, convertedAt timestamp
 
 ## External Dependencies
 

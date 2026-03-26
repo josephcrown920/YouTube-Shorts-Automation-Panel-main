@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Users, DollarSign, Crown, UserCheck, Loader2, Layers, CheckCircle2, Copy, Globe } from "lucide-react";
+import { Users, DollarSign, Crown, UserCheck, Loader2, Layers, CheckCircle2, Copy, Globe, Share2, TrendingUp } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface AdminUser {
@@ -37,6 +37,20 @@ interface OAuthInfo {
   authorizedRedirectUri: string;
 }
 
+interface ReferralStat {
+  referrerId: string;
+  email: string;
+  name: string;
+  totalReferrals: number;
+  convertedReferrals: number;
+}
+
+interface AdminReferralData {
+  totalReferrals: number;
+  convertedReferrals: number;
+  referrerStats: ReferralStat[];
+}
+
 export default function AdminPage() {
   const { toast } = useToast();
   const { data, isLoading } = useQuery<AdminData>({
@@ -49,11 +63,17 @@ export default function AdminPage() {
     retry: false,
   });
 
+  const { data: referralData } = useQuery<AdminReferralData>({
+    queryKey: ["/api/admin/referrals"],
+    retry: false,
+  });
+
   function copyToClipboard(value: string, label: string) {
     navigator.clipboard.writeText(value).then(() => {
       toast({ title: `Copied ${label}` });
     });
   }
+
 
   const activateUserMutation = useMutation({
     mutationFn: async (userId: string) => {
@@ -182,6 +202,46 @@ export default function AdminPage() {
             </div>
           </CardContent>
         </Card>
+
+        {referralData && (referralData.totalReferrals > 0 || referralData.referrerStats.length > 0) && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Share2 className="w-4 h-4" />
+                Referral Program
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-4 mb-4">
+                <div className="bg-secondary/30 rounded-md p-3 text-center">
+                  <p className="text-2xl font-bold" data-testid="text-total-referrals-admin">{referralData.totalReferrals}</p>
+                  <p className="text-xs text-muted-foreground">Total Referrals</p>
+                </div>
+                <div className="bg-secondary/30 rounded-md p-3 text-center">
+                  <p className="text-2xl font-bold" data-testid="text-converted-referrals-admin">{referralData.convertedReferrals}</p>
+                  <p className="text-xs text-muted-foreground">Converted to Paid</p>
+                </div>
+              </div>
+              {referralData.referrerStats.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-2">Top Referrers</p>
+                  {referralData.referrerStats.slice(0, 5).map((stat) => (
+                    <div key={stat.referrerId} className="flex items-center justify-between p-2 rounded-md bg-secondary/20" data-testid={`row-referrer-${stat.referrerId}`}>
+                      <div>
+                        <p className="text-sm font-medium">{stat.name || "Unknown"}</p>
+                        <p className="text-xs text-muted-foreground">{stat.email}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-bold">{stat.totalReferrals}</p>
+                        <p className="text-xs text-muted-foreground">{stat.convertedReferrals} converted</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

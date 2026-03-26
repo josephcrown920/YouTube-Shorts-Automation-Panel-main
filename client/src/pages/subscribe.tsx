@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Youtube, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark, MapPin } from "lucide-react";
+import { Youtube, Check, Loader2, Clock, Timer, Wallet, Copy, CheckCircle2, Landmark, MapPin, Info } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -377,13 +377,15 @@ export default function SubscribePage() {
           <CardHeader className="text-center pb-2">
             <CardTitle className="text-lg">YouTube Shorts Automation - Monthly</CardTitle>
             <div className="flex items-baseline justify-center gap-1 mt-2">
-              <span className="text-4xl font-bold">{pricing?.display || "$5"}</span>
+              <span className="text-4xl font-bold" data-testid="text-subscription-price">{pricing?.display || "$5"}</span>
               <span className="text-muted-foreground text-sm">/month</span>
             </div>
-            {pricing && pricing.region !== "default" && pricing.region !== "north_america" && (
+            {pricing && (
               <div className="flex items-center justify-center gap-1 mt-1">
                 <MapPin className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">{REGION_LABELS[pricing.region] || pricing.region} pricing</span>
+                <span className="text-xs text-muted-foreground" data-testid="text-region-label">
+                  Pricing for your region: {REGION_LABELS[pricing.region] || "Standard"}
+                </span>
               </div>
             )}
           </CardHeader>

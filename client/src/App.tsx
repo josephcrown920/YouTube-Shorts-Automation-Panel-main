@@ -109,10 +109,36 @@ function PublicRoutes() {
   );
 }
 
+function useReferralTracking(isAuthenticated: boolean) {
+  const [tracked, setTracked] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || tracked) return;
+
+    const referralCode = sessionStorage.getItem("referralCode");
+    if (!referralCode) return;
+
+    fetch("/api/referral/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ referralCode }),
+    })
+      .then((res) => {
+        if (res.ok) {
+          sessionStorage.removeItem("referralCode");
+          setTracked(true);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated, tracked]);
+}
+
 function AppContent() {
-  const { isLoading: authLoading, isAuthenticated } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, user } = useAuth();
   const { hasAccess, isLoading: subLoading } = useSubscription();
   const [location] = useLocation();
+
+  useReferralTracking(isAuthenticated);
 
   const publicPaths = ["/privacy", "/terms", "/contact"];
   const isPublicPage = publicPaths.includes(location);

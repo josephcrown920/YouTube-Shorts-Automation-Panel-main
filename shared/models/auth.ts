@@ -28,6 +28,7 @@ export const users = pgTable("users", {
   storiesAddon: boolean("stories_addon").default(false),
   storiesAddonStatus: varchar("stories_addon_status").default("inactive"),
   trialStartedAt: timestamp("trial_started_at"),
+  referralCode: varchar("referral_code").unique(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
