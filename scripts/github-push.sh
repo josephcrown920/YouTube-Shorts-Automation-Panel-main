@@ -28,12 +28,24 @@ while true; do
     git add -A 2>/dev/null
     git commit -m "Auto-sync: $TIMESTAMP" 2>/dev/null
 
+    PUSHED=false
     if git push origin main 2>&1; then
       echo "[$TIMESTAMP] Successfully pushed to GitHub."
+      PUSHED=true
     elif git push origin master 2>&1; then
       echo "[$TIMESTAMP] Successfully pushed to GitHub (master branch)."
+      PUSHED=true
     else
       echo "[$TIMESTAMP] Push failed. Will retry next hour."
+    fi
+
+    if [ "$PUSHED" = true ]; then
+      DEPLOY_TAG="deploy-$(date '+%Y-%m-%d-%H%M%S')"
+      if git tag "$DEPLOY_TAG" 2>&1 && git push origin "$DEPLOY_TAG" 2>&1; then
+        echo "[$TIMESTAMP] Deploy tag '$DEPLOY_TAG' created and pushed."
+      else
+        echo "[$TIMESTAMP] ERROR: failed to create or push deploy tag '$DEPLOY_TAG'. The commit was pushed but the snapshot tag is missing — manual tagging may be required." >&2
+      fi
     fi
   else
     echo "[$TIMESTAMP] No changes to push."

@@ -1,6 +1,7 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
 import { rm, readFile } from "fs/promises";
+import { execSync } from "child_process";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -33,6 +34,9 @@ const allowlist = [
 ];
 
 async function buildAll() {
+  console.log("running npm ci to ensure exact dependency versions...");
+  execSync("npm ci", { stdio: "inherit" });
+
   await rm("dist", { recursive: true, force: true });
 
   console.log("building client...");
@@ -61,7 +65,12 @@ async function buildAll() {
   });
 }
 
-buildAll().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+buildAll()
+  .then(() => {
+    console.log("generating build checksums...");
+    execSync("bash scripts/verify-build.sh dist", { stdio: "inherit" });
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
