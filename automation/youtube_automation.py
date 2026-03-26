@@ -7,6 +7,7 @@ Monitors a folder for new videos, processes them, generates titles with AI, and 
 import os
 import sys
 import json
+import hashlib
 import google_auth_oauthlib.flow
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
@@ -58,6 +59,41 @@ if CSV_FILE.exists():
 else:
     df = pd.DataFrame(columns=["filename", "youtube_id", "title", "views", "likes", "comments", "upload_time"])
     df.to_csv(CSV_FILE, index=False)
+
+
+# --- CONTENT HASH ---
+def compute_file_hash(filepath):
+    """Compute SHA-256 hash of a file's content"""
+    sha256 = hashlib.sha256()
+    try:
+        with open(filepath, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                sha256.update(chunk)
+        return sha256.hexdigest()
+    except Exception as e:
+        print(f"Error computing hash for {filepath}: {e}", flush=True)
+        return None
+
+
+def is_duplicate_hash(content_hash):
+    """Check if a content hash already exists in the video_vault table"""
+    if not content_hash:
+        return False
+    db_url = os.getenv("DATABASE_URL")
+    if not db_url:
+        return False
+    try:
+        import psycopg2
+        conn = psycopg2.connect(db_url)
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM video_vault WHERE content_hash = %s LIMIT 1", (content_hash,))
+        row = cur.fetchone()
+        cur.close()
+        conn.close()
+        return row is not None
+    except Exception as e:
+        print(f"Error checking duplicate hash: {e}", flush=True)
+        return False
 
 
 # --- YOUTUBE AUTH ---
@@ -342,6 +378,12 @@ class NewVideoHandler(FileSystemEventHandler):
             # Cooldown period: 14 days for re-upload
             if days_since < 14:
                 return
+
+        # Check content hash for exact duplicates regardless of filename
+        content_hash = compute_file_hash(filepath)
+        if content_hash and is_duplicate_hash(content_hash):
+            print(f"[Duplicate] Skipping {os.path.basename(filepath)} - content already uploaded (hash: {content_hash[:12]}...)", flush=True)
+            return
 
         self.processing.add(filepath)
         try:

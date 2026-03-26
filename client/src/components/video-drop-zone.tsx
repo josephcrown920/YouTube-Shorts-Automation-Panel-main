@@ -70,6 +70,7 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
     setIsUploading(true);
     let successCount = 0;
     let failCount = 0;
+    let duplicateCount = 0;
 
     for (const upload of pending) {
       setFiles(prev => prev.map(f => f.id === upload.id ? { ...f, status: "uploading" } : f));
@@ -95,6 +96,13 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
               setFiles(prev => prev.map(f => f.id === upload.id ? { ...f, status: "done", progress: 100 } : f));
               successCount++;
               resolve();
+            } else if (xhr.status === 409) {
+              let errorMsg = "This video has already been uploaded or posted.";
+              try {
+                const data = JSON.parse(xhr.responseText);
+                if (data.message) errorMsg = data.message;
+              } catch {}
+              reject(Object.assign(new Error(errorMsg), { isDuplicate: true }));
             } else {
               reject(new Error(`Upload failed (${xhr.status})`));
             }
@@ -105,6 +113,9 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
         });
       } catch (err: any) {
         failCount++;
+        if (err.isDuplicate) {
+          duplicateCount++;
+        }
         setFiles(prev => prev.map(f => f.id === upload.id ? { ...f, status: "error", error: err.message } : f));
       }
     }
@@ -114,10 +125,25 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
     }
 
     setIsUploading(false);
-    const desc = failCount > 0
-      ? `${successCount} uploaded, ${failCount} failed`
-      : `${successCount} video(s) uploaded`;
-    toast({ title: "Upload complete", description: desc });
+
+    if (duplicateCount > 0) {
+      toast({
+        title: "Duplicate Video Detected",
+        description: "This video has already been uploaded or posted.",
+        variant: "destructive",
+      });
+    }
+
+    if (successCount > 0) {
+      const nonDuplicateFails = failCount - duplicateCount;
+      const desc = nonDuplicateFails > 0
+        ? `${successCount} uploaded, ${nonDuplicateFails} failed`
+        : `${successCount} video(s) uploaded`;
+      toast({ title: "Upload complete", description: desc });
+    } else if (failCount > duplicateCount) {
+      toast({ title: "Upload failed", description: `${failCount - duplicateCount} video(s) failed to upload`, variant: "destructive" });
+    }
+
     onUploadComplete?.();
   };
 

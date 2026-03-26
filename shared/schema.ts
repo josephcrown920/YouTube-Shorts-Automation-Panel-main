@@ -22,6 +22,7 @@ export const videoVault = pgTable("video_vault", {
   lastPostedAt: timestamp("last_posted_at"),
   postCount: integer("post_count").default(0),
   status: text("status").notNull().default("ready"),
+  contentHash: text("content_hash").unique(),
 });
 
 export const schedulerSettings = pgTable("scheduler_settings", {

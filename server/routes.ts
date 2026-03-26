@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
 import fsPromises from "fs/promises";
+import crypto from "crypto";
 import multer from "multer";
 import { spawn, ChildProcess } from "child_process";
 import OpenAI from "openai";
@@ -48,6 +49,24 @@ function sanitizeFilename(filename: string): string | null {
   return base;
 }
 
+async function computeFileHash(filePath: string): Promise<string> {
+  const hash = crypto.createHash("sha256");
+  const stream = fs.createReadStream(filePath);
+  return new Promise((resolve, reject) => {
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("end", () => resolve(hash.digest("hex")));
+    stream.on("error", reject);
+  });
+}
+
+async function checkDuplicateHash(contentHash: string): Promise<boolean> {
+  const existing = await db.select({ id: videoVault.id })
+    .from(videoVault)
+    .where(eq(videoVault.contentHash, contentHash))
+    .limit(1);
+  return existing.length > 0;
+}
+
 let automationProcess: ChildProcess | null = null;
 let automationStatus: "stopped" | "running" | "error" = "stopped";
 let automationLogs: string[] = [];
@@ -78,7 +97,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerAuthRoutes(app);
   registerStripeRoutes(app);
   app.post("/api/upload", isAuthenticated, (req: MulterRequest, res: Response, next: NextFunction) => {
-    upload.single("video")(req, res, (err: any) => {
+    upload.single("video")(req, res, async (err: any) => {
       if (err) {
         if (err.code === "LIMIT_FILE_SIZE") {
           return res.status(400).json({ message: "File too large. Maximum size is 500MB." });
@@ -88,11 +107,25 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!req.file) {
         return res.status(400).json({ message: "No video file provided" });
       }
-      console.log(`[Upload] Received video: ${req.file.filename}`);
-      res.json({ 
-        message: "Video uploaded successfully to Raw_Videos", 
-        filename: req.file.filename 
-      });
+      try {
+        const contentHash = await computeFileHash(req.file.path);
+        const isDuplicate = await checkDuplicateHash(contentHash);
+        if (isDuplicate) {
+          await fsPromises.unlink(req.file.path).catch(() => {});
+          return res.status(409).json({ message: "This video has already been uploaded or posted." });
+        }
+        console.log(`[Upload] Received video: ${req.file.filename}`);
+        res.json({
+          message: "Video uploaded successfully to Raw_Videos",
+          filename: req.file.filename
+        });
+      } catch (hashErr) {
+        console.error("[Upload] Error checking hash:", hashErr);
+        res.json({
+          message: "Video uploaded successfully to Raw_Videos",
+          filename: req.file.filename
+        });
+      }
     });
   });
 
@@ -504,7 +537,7 @@ If users ask about something unrelated to the platform, politely redirect them t
   });
 
   app.post("/api/vault/upload", isAuthenticated, (req: MulterRequest, res: Response, next: NextFunction) => {
-    vaultUpload.single("video")(req, res, (err: any) => {
+    vaultUpload.single("video")(req, res, async (err: any) => {
       if (err) {
         if (err.code === "LIMIT_FILE_SIZE") {
           return res.status(400).json({ message: "File too large. Maximum size is 500MB." });
@@ -514,11 +547,28 @@ If users ask about something unrelated to the platform, politely redirect them t
       if (!req.file) {
         return res.status(400).json({ message: "No video file provided" });
       }
-      console.log(`[Vault] Added video to vault: ${req.file.filename}`);
-      res.json({ 
-        message: "Video added to vault", 
-        filename: req.file.filename 
-      });
+      try {
+        const contentHash = await computeFileHash(req.file.path);
+        const isDuplicate = await checkDuplicateHash(contentHash);
+        if (isDuplicate) {
+          await fsPromises.unlink(req.file.path).catch(() => {});
+          return res.status(409).json({ message: "This video has already been uploaded or posted." });
+        }
+        await db.insert(videoVault)
+          .values({ filename: req.file.filename, status: "ready", contentHash })
+          .onConflictDoNothing();
+        console.log(`[Vault] Added video to vault: ${req.file.filename}`);
+        res.json({
+          message: "Video added to vault",
+          filename: req.file.filename
+        });
+      } catch (hashErr) {
+        console.error("[Vault Upload] Error checking hash:", hashErr);
+        res.json({
+          message: "Video added to vault",
+          filename: req.file.filename
+        });
+      }
     });
   });
 
