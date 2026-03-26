@@ -3,7 +3,17 @@
 INTERVAL=3600
 
 echo "[GitHub Sync] Starting hourly push to GitHub..."
-echo "[GitHub Sync] Remote: $(git remote get-url origin 2>/dev/null)"
+
+if [ -z "$GITHUB_TOKEN" ]; then
+  echo "[GitHub Sync] ERROR: GITHUB_TOKEN is not set. Push will be skipped."
+  exit 1
+fi
+
+REPO_URL=$(git remote get-url origin 2>/dev/null | sed 's|https://[^@]*@||' | sed 's|https://||')
+AUTHENTICATED_URL="https://x-access-token:${GITHUB_TOKEN}@${REPO_URL}"
+git remote set-url origin "$AUTHENTICATED_URL"
+
+echo "[GitHub Sync] Remote configured (credentials injected)."
 
 while true; do
   sleep $INTERVAL
