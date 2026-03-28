@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
@@ -274,6 +274,69 @@ Respond in this exact JSON format:
     const senderEmail = email || req.user?.claims?.sub || "anonymous";
     console.log(`[Contact] From: ${senderEmail} | Subject: ${subject} | Message: ${message}`);
     res.json({ success: true });
+  });
+
+  const audioUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 25 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav", "audio/x-m4a"];
+      if (!allowed.includes(file.mimetype)) {
+        return cb(new Error(`Unsupported audio format: ${file.mimetype}`));
+      }
+      cb(null, true);
+    },
+  });
+
+  app.post("/api/ai/transcribe", isAuthenticated, (req: Request, res: Response, next: NextFunction) => {
+    audioUpload.single("audio")(req, res, (err: unknown) => {
+      if (err instanceof Error) {
+        if ((err as NodeJS.ErrnoException).code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({ message: "Audio file is too large (max 25 MB)" });
+        }
+        return res.status(415).json({ message: err.message || "Unsupported audio format" });
+      }
+      if (err) {
+        return res.status(415).json({ message: "Unsupported audio format" });
+      }
+      next();
+    });
+  }, async (req: MulterRequest, res: Response) => {
+    if (!req.file) {
+      return res.status(400).json({ message: "No audio file provided" });
+    }
+    try {
+      const audioFile = new File([req.file.buffer], req.file.originalname || "audio.webm", { type: req.file.mimetype });
+      const transcription = await openaiClient.audio.transcriptions.create({
+        model: "whisper-1",
+        file: audioFile,
+        language: "en",
+      });
+      res.json({ text: transcription.text });
+    } catch (error: any) {
+      console.error("Transcription error:", error);
+      res.status(500).json({ message: "Transcription failed" });
+    }
+  });
+
+  app.post("/api/ai/speak", isAuthenticated, async (req, res) => {
+    const { text } = req.body;
+    if (!text || typeof text !== "string") return res.status(400).json({ message: "Text is required" });
+    const input = text.slice(0, 4096);
+    try {
+      const mp3 = await openaiClient.audio.speech.create({
+        model: "tts-1",
+        voice: "alloy",
+        input,
+      });
+      const buffer = Buffer.from(await mp3.arrayBuffer());
+      res.set("Content-Type", "audio/mpeg");
+      res.set("Content-Length", String(buffer.length));
+      res.send(buffer);
+    } catch (error: any) {
+      console.error("TTS error:", error);
+      res.status(500).json({ message: "Text-to-speech failed" });
+    }
   });
 
   app.post("/api/ai/chat", isAuthenticated, async (req, res) => {
