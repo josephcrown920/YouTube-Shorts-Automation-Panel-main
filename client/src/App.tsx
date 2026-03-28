@@ -19,6 +19,7 @@ import BrandingPage from "@/pages/branding";
 import VaultPage from "@/pages/vault";
 import StoriesPage from "@/pages/stories";
 import ToolsPage from "@/pages/tools";
+import OnboardingFlow from "@/pages/onboarding";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AIAssistant } from "@/components/ai-assistant";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -106,6 +107,7 @@ function PublicRoutes() {
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/terms" component={TermsPage} />
       <Route path="/contact" component={ContactPage} />
+      <Route path="/onboarding" component={OnboardingFlow} />
       <Route>{null}</Route>
     </Switch>
   );
@@ -116,7 +118,7 @@ function AppContent() {
   const { hasAccess, isLoading: subLoading } = useSubscription();
   const [location] = useLocation();
 
-  const publicPaths = ["/privacy", "/terms", "/contact"];
+  const publicPaths = ["/privacy", "/terms", "/contact", "/onboarding"];
   const isPublicPage = publicPaths.includes(location);
 
   if (isPublicPage) {
