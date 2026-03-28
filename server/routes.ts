@@ -917,5 +917,288 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
+  // Tools: upscale and watermark removal
+  const toolsUploadDir = path.resolve(process.cwd(), "tools_uploads");
+  const toolsBaseOutputDir = path.resolve(process.cwd(), "tools_output");
+
+  const toolsUpload = multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => {
+        if (!fs.existsSync(toolsUploadDir)) fs.mkdirSync(toolsUploadDir, { recursive: true });
+        cb(null, toolsUploadDir);
+      },
+      filename: (_req, file, cb) => {
+        cb(null, `${Date.now()}-${file.originalname}`);
+      },
+    }),
+    limits: { fileSize: 200 * 1024 * 1024 },
+  });
+
+  function getUserOutputDir(userId: string): string {
+    const sanitizedId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const dir = path.join(toolsBaseOutputDir, sanitizedId);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  function runFfmpeg(args: string[]): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const proc = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
+      let stderr = "";
+      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
+      proc.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-300)}`));
+      });
+    });
+  }
+
+  interface ReplicatePrediction {
+    id: string;
+    status: string;
+    output: string | string[] | null;
+    error?: string;
+  }
+
+  async function replicateCreate(
+    token: string,
+    version: string,
+    input: Record<string, unknown>
+  ): Promise<ReplicatePrediction> {
+    const res = await fetch("https://api.replicate.com/v1/predictions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Token ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ version, input }),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Replicate create failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+    return res.json() as Promise<ReplicatePrediction>;
+  }
+
+  async function replicatePoll(token: string, id: string): Promise<string> {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const pollRes = await fetch(`https://api.replicate.com/v1/predictions/${id}`, {
+        headers: { "Authorization": `Token ${token}` },
+      });
+      if (!pollRes.ok) {
+        throw new Error(`Replicate poll failed (${pollRes.status})`);
+      }
+      const pollData = await pollRes.json() as ReplicatePrediction;
+      if (pollData.status === "succeeded") {
+        const out = Array.isArray(pollData.output) ? pollData.output[0] : pollData.output;
+        if (!out) throw new Error("Replicate returned empty output");
+        return out;
+      }
+      if (pollData.status === "failed" || pollData.status === "canceled") {
+        throw new Error(`Replicate prediction ${pollData.status}: ${pollData.error || ""}`);
+      }
+    }
+    throw new Error("Replicate prediction timed out");
+  }
+
+  app.post("/api/tools/upscale", isAuthenticated, toolsUpload.single("file"), async (req: any, res: Response) => {
+    if (!req.file) return res.status(400).json({ message: "No file provided" });
+
+    const rawUserId: string = req.user?.claims?.sub || "unknown";
+    const sanitizedUserId = rawUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const outputDir = getUserOutputDir(rawUserId);
+
+    const scaleArg = req.body.scale === "4" ? 4 : 2;
+    const inputPath = req.file.path;
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const isImage = /\.(jpg|jpeg|png|webp|bmp|tiff?)$/i.test(ext);
+    const isVideo = /\.(mp4|mov|avi|mkv|webm|flv|wmv)$/i.test(ext);
+    const outputFilename = `upscale-${Date.now()}${isVideo ? ".mp4" : ext || ".png"}`;
+    const outputPath = path.join(outputDir, outputFilename);
+
+    try {
+      if (isVideo) {
+        await runFfmpeg([
+          "-i", inputPath,
+          "-vf", `scale=iw*${scaleArg}:ih*${scaleArg}:flags=lanczos`,
+          "-c:v", "libx264",
+          "-crf", "18",
+          "-preset", "fast",
+          "-c:a", "copy",
+          "-y",
+          outputPath,
+        ]);
+      } else if (isImage) {
+        const replicateToken = process.env.REPLICATE_API_TOKEN;
+        if (replicateToken) {
+          const imageBuffer = await fsPromises.readFile(inputPath);
+          const base64 = imageBuffer.toString("base64");
+          const mimeType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+          const dataUri = `data:${mimeType};base64,${base64}`;
+
+          const prediction = await replicateCreate(
+            replicateToken,
+            "42fed1c4974146d4d2414e2be2c5277c7fcf05fcc3a73abf41610695738c1d7b",
+            { image: dataUri, scale: scaleArg }
+          );
+          const resultUrl = await replicatePoll(replicateToken, prediction.id);
+          const imgRes = await fetch(resultUrl);
+          if (!imgRes.ok) throw new Error(`Failed to download Replicate result (${imgRes.status})`);
+          const buf = Buffer.from(await imgRes.arrayBuffer());
+          await fsPromises.writeFile(outputPath, buf);
+        } else {
+          await runFfmpeg([
+            "-i", inputPath,
+            "-vf", `scale=iw*${scaleArg}:ih*${scaleArg}:flags=lanczos`,
+            "-y",
+            outputPath,
+          ]);
+        }
+      } else {
+        await fsPromises.unlink(inputPath).catch(() => {});
+        return res.status(400).json({ message: "Unsupported file type" });
+      }
+
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.json({ url: `/api/tools/result/${sanitizedUserId}/${outputFilename}`, filename: outputFilename });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Upscale failed";
+      console.error("[Tools/Upscale]", message);
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.status(500).json({ message });
+    }
+  });
+
+  app.post("/api/tools/remove-watermark", isAuthenticated, toolsUpload.single("file"), async (req: any, res: Response) => {
+    if (!req.file) return res.status(400).json({ message: "No file provided" });
+
+    const x = parseInt(req.body.x);
+    const y = parseInt(req.body.y);
+    const w = parseInt(req.body.width);
+    const h = parseInt(req.body.height);
+    if ([x, y, w, h].some(v => isNaN(v) || v < 0) || w === 0 || h === 0) {
+      await fsPromises.unlink(req.file.path).catch(() => {});
+      return res.status(400).json({ message: "Invalid watermark region coordinates" });
+    }
+
+    const rawUserId: string = req.user?.claims?.sub || "unknown";
+    const sanitizedUserId = rawUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const outputDir = getUserOutputDir(rawUserId);
+
+    const inputPath = req.file.path;
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const isImage = /\.(jpg|jpeg|png|webp|bmp|tiff?)$/i.test(ext);
+    const isVideo = /\.(mp4|mov|avi|mkv|webm|flv|wmv)$/i.test(ext);
+    const outputFilename = `wm-${Date.now()}${isVideo ? ".mp4" : ext || ".png"}`;
+    const outputPath = path.join(outputDir, outputFilename);
+
+    try {
+      if (isVideo) {
+        await runFfmpeg([
+          "-i", inputPath,
+          "-filter_complex", `[0:v]split=2[main][copy];[copy]crop=${w}:${h}:${x}:${y},gblur=sigma=20[blurred];[main][blurred]overlay=${x}:${y}`,
+          "-c:v", "libx264",
+          "-crf", "18",
+          "-preset", "fast",
+          "-c:a", "copy",
+          "-y",
+          outputPath,
+        ]);
+      } else if (isImage) {
+        const replicateToken = process.env.REPLICATE_API_TOKEN;
+        if (replicateToken) {
+          const imageBuffer = await fsPromises.readFile(inputPath);
+          const base64 = imageBuffer.toString("base64");
+          const mimeType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+          const dataUri = `data:${mimeType};base64,${base64}`;
+
+          const maskPath = path.join(toolsUploadDir, `mask-${Date.now()}.png`);
+          const imgInfoProc = spawn("ffprobe", [
+            "-v", "quiet",
+            "-print_format", "json",
+            "-show_streams",
+            inputPath,
+          ]);
+          let ffprobeOut = "";
+          imgInfoProc.stdout?.on("data", (d: Buffer) => { ffprobeOut += d.toString(); });
+          await new Promise<void>((resolve) => imgInfoProc.on("close", resolve));
+
+          let iw = 800;
+          let ih = 600;
+          try {
+            const parsed = JSON.parse(ffprobeOut) as { streams?: Array<{ codec_type: string; width?: number; height?: number }> };
+            const stream = parsed.streams?.find(s => s.codec_type === "video");
+            if (stream?.width && stream?.height) { iw = stream.width; ih = stream.height; }
+          } catch { /* use defaults */ }
+
+          await runFfmpeg([
+            "-f", "lavfi",
+            "-i", `color=black:size=${iw}x${ih}:rate=1`,
+            "-vf", `drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=white@1.0:t=fill`,
+            "-frames:v", "1",
+            "-y",
+            maskPath,
+          ]);
+          const maskBuffer = await fsPromises.readFile(maskPath);
+          const maskDataUri = `data:image/png;base64,${maskBuffer.toString("base64")}`;
+          await fsPromises.unlink(maskPath).catch(() => {});
+
+          const prediction = await replicateCreate(
+            replicateToken,
+            "e490d072a34a94a11e9711ed5a6ba621c3fab884eda1665d9d3a282d65a21180",
+            {
+              image: dataUri,
+              mask: maskDataUri,
+              prompt: "clean background, remove watermark, inpaint",
+            }
+          );
+          const resultUrl = await replicatePoll(replicateToken, prediction.id);
+          const imgRes = await fetch(resultUrl);
+          if (!imgRes.ok) throw new Error(`Failed to download Replicate result (${imgRes.status})`);
+          const buf = Buffer.from(await imgRes.arrayBuffer());
+          await fsPromises.writeFile(outputPath, buf);
+        } else {
+          await runFfmpeg([
+            "-i", inputPath,
+            "-vf", `delogo=x=${x}:y=${y}:w=${w}:h=${h}`,
+            "-y",
+            outputPath,
+          ]);
+        }
+      } else {
+        await fsPromises.unlink(inputPath).catch(() => {});
+        return res.status(400).json({ message: "Unsupported file type" });
+      }
+
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.json({ url: `/api/tools/result/${sanitizedUserId}/${outputFilename}`, filename: outputFilename });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Watermark removal failed";
+      console.error("[Tools/RemoveWatermark]", message);
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.status(500).json({ message });
+    }
+  });
+
+  app.get("/api/tools/result/:userId/:filename", isAuthenticated, async (req: any, res: Response) => {
+    const requestingUserId: string = req.user?.claims?.sub || "";
+    const routeUserId = req.params.userId;
+
+    if (!requestingUserId || requestingUserId.replace(/[^a-zA-Z0-9_-]/g, "_") !== routeUserId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    const safe = sanitizeFilename(req.params.filename);
+    if (!safe) return res.status(400).json({ message: "Invalid filename" });
+    const filePath = path.join(toolsBaseOutputDir, routeUserId, safe);
+    try {
+      await fsPromises.access(filePath);
+      res.sendFile(filePath);
+    } catch {
+      res.status(404).json({ message: "Result not found" });
+    }
+  });
+
   return httpServer;
 }
