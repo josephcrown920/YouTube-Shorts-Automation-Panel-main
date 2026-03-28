@@ -145,7 +145,7 @@ export default function Home() {
 
         <div className="flex gap-4">
           <Link href="/automation" className="flex-1">
-            <Button size="lg" className="w-full font-black uppercase tracking-widest" data-testid="button-launch-dashboard">
+            <Button size="lg" className="w-full font-black uppercase tracking-widest btn-live" data-testid="button-launch-dashboard">
               Launch Dashboard
             </Button>
           </Link>

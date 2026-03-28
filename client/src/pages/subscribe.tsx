@@ -94,7 +94,7 @@ function FlutterwavePayButton({ pricing }: { pricing: GeoPricing | undefined }) 
       </CardHeader>
       <CardContent>
         <Button
-          className="w-full"
+          className="w-full btn-live"
           size="lg"
           onClick={handlePay}
           disabled={loading}
