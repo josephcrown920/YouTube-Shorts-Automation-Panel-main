@@ -20,6 +20,7 @@ import VaultPage from "@/pages/vault";
 import StoriesPage from "@/pages/stories";
 import ToolsPage from "@/pages/tools";
 import OnboardingFlow from "@/pages/onboarding";
+import AffiliatePage from "@/pages/affiliate";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AIAssistant } from "@/components/ai-assistant";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -45,6 +46,7 @@ function Router() {
       <Route path="/vault" component={VaultPage} />
       <Route path="/stories" component={StoriesPage} />
       <Route path="/tools" component={ToolsPage} />
+      <Route path="/affiliate" component={AffiliatePage} />
       <Route component={NotFound} />
     </Switch>
   );

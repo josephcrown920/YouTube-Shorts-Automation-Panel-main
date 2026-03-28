@@ -96,6 +96,17 @@ export const insertCrossPostLogSchema = createInsertSchema(crossPostLog).omit({ 
 export type CrossPostLog = typeof crossPostLog.$inferSelect;
 export type InsertCrossPostLog = z.infer<typeof insertCrossPostLogSchema>;
 
+export const affiliateEmailCaptures = pgTable("affiliate_email_captures", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  capturedAt: timestamp("captured_at").defaultNow(),
+});
+
+export const insertAffiliateEmailCaptureSchema = createInsertSchema(affiliateEmailCaptures).omit({ id: true, capturedAt: true });
+export type AffiliateEmailCapture = typeof affiliateEmailCaptures.$inferSelect;
+export type InsertAffiliateEmailCapture = z.infer<typeof insertAffiliateEmailCaptureSchema>;
+
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });
 export const insertSchedulerSettingsSchema = createInsertSchema(schedulerSettings).omit({ id: true });

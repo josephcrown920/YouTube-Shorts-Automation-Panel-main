@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerPaymentRoutes } from "./payments";
 import { db } from "./db";
-import { users, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
+import { users, videoVault, schedulerSettings, channelBranding, platformConnections, affiliateEmailCaptures, insertAffiliateEmailCaptureSchema } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
@@ -1260,6 +1260,25 @@ Format: [{"title":"...","detail":"..."},...]`;
       res.sendFile(filePath);
     } catch {
       res.status(404).json({ message: "Result not found" });
+    }
+  });
+
+  app.post("/api/affiliate/email-capture", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const validationSchema = insertAffiliateEmailCaptureSchema.extend({
+        name: insertAffiliateEmailCaptureSchema.shape.name.min(1, "Name is required"),
+        email: insertAffiliateEmailCaptureSchema.shape.email.email("Valid email is required"),
+      });
+      const parsed = validationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Valid name and email are required" });
+      }
+      const [capture] = await db.insert(affiliateEmailCaptures).values(parsed.data).returning();
+      console.log(`[Affiliate] Email captured (id: ${capture.id})`);
+      res.json({ success: true, id: capture.id });
+    } catch (error) {
+      console.error("Affiliate email capture error:", error);
+      res.status(500).json({ message: "Failed to save email" });
     }
   });
 

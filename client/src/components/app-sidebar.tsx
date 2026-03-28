@@ -10,7 +10,7 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown, Mail, Shield, FileText, Palette, FolderOpen, Layers, Wrench } from "lucide-react";
+import { LayoutDashboard, Zap, Youtube, BarChart3, Settings, LogOut, Crown, Mail, Shield, FileText, Palette, FolderOpen, Layers, Wrench, DollarSign } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -27,6 +27,7 @@ const menuItems = [
   { title: "Tools", icon: Wrench, url: "/tools" },
   { title: "Channel Branding", icon: Palette, url: "/branding" },
   { title: "Analytics", icon: BarChart3, url: "/analytics" },
+  { title: "Earn", icon: DollarSign, url: "/affiliate" },
 ];
 
 const secondaryItems = [
