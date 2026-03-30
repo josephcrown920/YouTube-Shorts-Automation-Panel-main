@@ -34,6 +34,18 @@ interface MulterRequest extends Request {
   file?: Express.Multer.File;
 }
 
+interface AuthenticatedRequest extends Request {
+  user: {
+    claims: {
+      sub: string;
+      email?: string;
+      first_name?: string;
+      last_name?: string;
+      profile_image_url?: string;
+    };
+  };
+}
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_req: Request, _file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
@@ -139,10 +151,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/ai/preview", isAuthenticated, async (req: any, res) => {
+  app.post("/api/ai/preview", isAuthenticated, async (req: Request, res) => {
     const { filename } = req.body;
     const videoName = filename || "sample_video.mp4";
-    const userId = req.user.claims.sub;
+    const userId = req.user!.claims.sub;
     
     try {
       
@@ -856,9 +868,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     });
   });
 
-  app.get("/api/branding", isAuthenticated, async (req: any, res) => {
+  app.get("/api/branding", isAuthenticated, async (req: Request, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const rows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       if (rows.length === 0) {
         const [newRow] = await db.insert(channelBranding).values({ userId }).returning();
@@ -870,9 +882,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.put("/api/branding", isAuthenticated, async (req: any, res) => {
+  app.put("/api/branding", isAuthenticated, async (req: Request, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const { channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy } = req.body;
       const rows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       if (rows.length === 0) {
@@ -893,7 +905,7 @@ Format: [{"title":"...","detail":"..."},...]`;
 
   app.get("/api/platforms", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const connections = await db.select({
         id: platformConnections.id,
         platform: platformConnections.platform,
@@ -909,7 +921,7 @@ Format: [{"title":"...","detail":"..."},...]`;
 
   app.post("/api/platforms/connect", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       const adminEmails = (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map(e => e.trim());
       const isOwner = user?.email ? adminEmails.includes(user.email.toLowerCase()) : false;
@@ -962,7 +974,7 @@ Format: [{"title":"...","detail":"..."},...]`;
 
   app.post("/api/platforms/disconnect", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const { platform } = req.body;
       if (!platform) return res.status(400).json({ message: "Platform is required" });
 
@@ -1266,9 +1278,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.get("/api/admin/check", isAuthenticated, async (req: any, res: Response) => {
+  app.get("/api/admin/check", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       res.json({ isAdmin: user ? isAdminUser(user.email) : false });
     } catch (error) {
@@ -1293,9 +1305,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     return `${slug}-${Date.now().toString(36)}`;
   }
 
-  app.get("/api/affiliate/products", isAuthenticated, async (req: any, res: Response) => {
+  app.get("/api/affiliate/products", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user || !isAdminUser(user.email)) {
         return res.status(403).json({ message: "Admin access required" });
@@ -1318,9 +1330,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.post("/api/affiliate/products", isAuthenticated, async (req: any, res: Response) => {
+  app.post("/api/affiliate/products", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user || !isAdminUser(user.email)) {
         return res.status(403).json({ message: "Admin access required" });
@@ -1345,9 +1357,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.patch("/api/affiliate/products/:id", isAuthenticated, async (req: any, res: Response) => {
+  app.patch("/api/affiliate/products/:id", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user || !isAdminUser(user.email)) {
         return res.status(403).json({ message: "Admin access required" });
@@ -1382,9 +1394,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.delete("/api/affiliate/products/:id", isAuthenticated, async (req: any, res: Response) => {
+  app.delete("/api/affiliate/products/:id", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user || !isAdminUser(user.email)) {
         return res.status(403).json({ message: "Admin access required" });
@@ -1404,9 +1416,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.post("/api/affiliate/generate-content", isAuthenticated, async (req: any, res: Response) => {
+  app.post("/api/affiliate/generate-content", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       if (!user || !isAdminUser(user.email)) {
         return res.status(403).json({ message: "Admin access required" });
@@ -1490,12 +1502,12 @@ Respond in this exact JSON format:
     }
   });
 
-  app.post("/api/growth/audience-finder", isAuthenticated, async (req: any, res) => {
+  app.post("/api/growth/audience-finder", isAuthenticated, async (req: Request, res) => {
     const { topic } = req.body;
     if (!topic) return res.status(400).json({ message: "Topic is required" });
 
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
 
@@ -1548,12 +1560,12 @@ Return a JSON object with:
     }
   });
 
-  app.post("/api/growth/engagement-toolkit", isAuthenticated, async (req: any, res) => {
+  app.post("/api/growth/engagement-toolkit", isAuthenticated, async (req: Request, res) => {
     const { title, description } = req.body;
     if (!title) return res.status(400).json({ message: "Title is required" });
 
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
 
@@ -1627,9 +1639,9 @@ Return a JSON object with exactly 4 platforms in this order: YouTube Shorts, Tik
     }
   });
 
-  app.post("/api/growth/coach", isAuthenticated, async (req: any, res) => {
+  app.post("/api/growth/coach", isAuthenticated, async (req: Request, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
 
