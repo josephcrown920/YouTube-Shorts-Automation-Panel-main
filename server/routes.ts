@@ -139,13 +139,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/ai/preview", isAuthenticated, async (req, res) => {
+  app.post("/api/ai/preview", isAuthenticated, async (req: any, res) => {
     const { filename } = req.body;
     const videoName = filename || "sample_video.mp4";
+    const userId = req.user.claims.sub;
     
     try {
       
-      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
       
       let brandingContext = "";
@@ -855,11 +856,12 @@ Format: [{"title":"...","detail":"..."},...]`;
     });
   });
 
-  app.get("/api/branding", isAuthenticated, async (_req, res) => {
+  app.get("/api/branding", isAuthenticated, async (req: any, res) => {
     try {
-      const rows = await db.select().from(channelBranding).limit(1);
+      const userId = req.user.claims.sub;
+      const rows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       if (rows.length === 0) {
-        const [newRow] = await db.insert(channelBranding).values({}).returning();
+        const [newRow] = await db.insert(channelBranding).values({ userId }).returning();
         return res.json(newRow);
       }
       res.json(rows[0]);
@@ -868,19 +870,20 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.put("/api/branding", isAuthenticated, async (req, res) => {
+  app.put("/api/branding", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
       const { channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy } = req.body;
-      const rows = await db.select().from(channelBranding).limit(1);
+      const rows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       if (rows.length === 0) {
         const [newRow] = await db.insert(channelBranding).values({
-          channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy
+          userId, channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy
         }).returning();
         return res.json(newRow);
       }
       const [updated] = await db.update(channelBranding)
         .set({ channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy })
-        .where(eq(channelBranding.id, rows[0].id))
+        .where(eq(channelBranding.userId, userId))
         .returning();
       res.json(updated);
     } catch (error) {
@@ -1487,28 +1490,37 @@ Respond in this exact JSON format:
     }
   });
 
-  app.post("/api/growth/audience-finder", isAuthenticated, async (req, res) => {
+  app.post("/api/growth/audience-finder", isAuthenticated, async (req: any, res) => {
     const { topic } = req.body;
     if (!topic) return res.status(400).json({ message: "Topic is required" });
 
     try {
-      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const userId = req.user.claims.sub;
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
 
-      let brandingContext = "";
+      const brandingParts: string[] = [];
       if (branding) {
-        const parts = [];
-        if (branding.channelName) parts.push(`Channel: "${branding.channelName}"`);
-        if (branding.niche) parts.push(`Niche: ${branding.niche}`);
-        if (branding.tone) parts.push(`Tone: ${branding.tone}`);
-        if (branding.targetAudience) parts.push(`Target audience: ${branding.targetAudience}`);
-        if (branding.keywords) parts.push(`Keywords: ${branding.keywords}`);
-        if (parts.length > 0) brandingContext = `\n\nChannel context:\n${parts.join("\n")}`;
+        if (branding.channelName) brandingParts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) brandingParts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) brandingParts.push(`Tone: ${branding.tone}`);
+        if (branding.targetAudience) brandingParts.push(`Target audience: ${branding.targetAudience}`);
+        if (branding.keywords) brandingParts.push(`Keywords: ${branding.keywords}`);
       }
+      const brandingContext = brandingParts.length > 0
+        ? `\n\nChannel context:\n${brandingParts.join("\n")}`
+        : "";
 
-      const prompt = `You are an expert audience research strategist for social media creators.
-
-Find the exact audience for this video/content topic: "${topic}"${brandingContext}
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are an expert audience research strategist for social media creators. Always respond with valid JSON matching the exact schema provided. Do not include any text outside the JSON object.`,
+          },
+          {
+            role: "user",
+            content: `Find the exact audience for this video/content topic: "${topic}"${brandingContext}
 
 Return a JSON object with:
 {
@@ -1521,11 +1533,9 @@ Return a JSON object with:
   ],
   "communities": ["subreddit or Facebook group examples, 4 items"],
   "searchTerms": ["high-volume", "search", "terms", "they", "use", "6 items"]
-}`;
-
-      const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
+}`,
+          },
+        ],
         response_format: { type: "json_object" },
         max_tokens: 600,
       });
@@ -1538,26 +1548,35 @@ Return a JSON object with:
     }
   });
 
-  app.post("/api/growth/engagement-toolkit", isAuthenticated, async (req, res) => {
+  app.post("/api/growth/engagement-toolkit", isAuthenticated, async (req: any, res) => {
     const { title, description } = req.body;
     if (!title) return res.status(400).json({ message: "Title is required" });
 
     try {
-      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const userId = req.user.claims.sub;
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
 
-      let brandingContext = "";
+      const brandingParts: string[] = [];
       if (branding) {
-        const parts = [];
-        if (branding.channelName) parts.push(`Channel: "${branding.channelName}"`);
-        if (branding.niche) parts.push(`Niche: ${branding.niche}`);
-        if (branding.tone) parts.push(`Tone: ${branding.tone}`);
-        if (parts.length > 0) brandingContext = `\n\nChannel context:\n${parts.join("\n")}`;
+        if (branding.channelName) brandingParts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) brandingParts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) brandingParts.push(`Tone: ${branding.tone}`);
       }
+      const brandingContext = brandingParts.length > 0
+        ? `\n\nChannel context:\n${brandingParts.join("\n")}`
+        : "";
 
-      const prompt = `You are a cross-platform social media strategist.
-
-Generate platform-specific captions and hashtags for this content:
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a cross-platform social media strategist specializing in short-form video. Always respond with valid JSON matching the exact schema provided. Do not include any text outside the JSON object. Always return exactly 4 platforms in the order: YouTube Shorts, TikTok, Instagram Reels, Facebook.`,
+          },
+          {
+            role: "user",
+            content: `Generate platform-specific captions and hashtags for this content:
 Title: "${title}"
 ${description ? `Description: "${description}"` : ""}${brandingContext}
 
@@ -1593,11 +1612,9 @@ Return a JSON object with exactly 4 platforms in this order: YouTube Shorts, Tik
       "cta": "specific call to action"
     }
   ]
-}`;
-
-      const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
+}`,
+          },
+        ],
         response_format: { type: "json_object" },
         max_tokens: 800,
       });
@@ -1610,43 +1627,48 @@ Return a JSON object with exactly 4 platforms in this order: YouTube Shorts, Tik
     }
   });
 
-  app.post("/api/growth/coach", isAuthenticated, async (req, res) => {
+  app.post("/api/growth/coach", isAuthenticated, async (req: any, res) => {
     try {
-      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const userId = req.user.claims.sub;
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
 
-      let brandingContext = "General YouTube Shorts creator";
+      const brandingParts: string[] = [];
       if (branding) {
-        const parts = [];
-        if (branding.channelName) parts.push(`Channel: "${branding.channelName}"`);
-        if (branding.niche) parts.push(`Niche: ${branding.niche}`);
-        if (branding.tone) parts.push(`Tone: ${branding.tone}`);
-        if (branding.targetAudience) parts.push(`Target audience: ${branding.targetAudience}`);
-        if (branding.keywords) parts.push(`Keywords: ${branding.keywords}`);
-        if (parts.length > 0) brandingContext = parts.join(", ");
+        if (branding.channelName) brandingParts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) brandingParts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) brandingParts.push(`Tone: ${branding.tone}`);
+        if (branding.targetAudience) brandingParts.push(`Target audience: ${branding.targetAudience}`);
+        if (branding.keywords) brandingParts.push(`Keywords: ${branding.keywords}`);
       }
+      const creatorProfile = brandingParts.length > 0
+        ? brandingParts.join(", ")
+        : "General YouTube Shorts creator";
 
-      const prompt = `You are an elite YouTube Shorts growth coach. Give hyper-specific, actionable growth advice.
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are an elite YouTube Shorts growth coach. Give hyper-specific, actionable growth advice tailored to the creator's niche and channel type. Always respond with valid JSON matching the exact schema provided. Do not include any text outside the JSON object. Always return exactly 5 action items with impact values of either "high" or "medium".`,
+          },
+          {
+            role: "user",
+            content: `Creator profile: ${creatorProfile}
 
-Creator profile: ${brandingContext}
-
-Return a JSON object with exactly 5 prioritized action items:
+Return a JSON object with exactly 5 prioritized action items covering hook optimization, posting frequency, hashtag strategy, thumbnail/title CTR, audience retention, and community engagement:
 {
   "actions": [
     {
       "title": "Short, punchy action title",
       "detail": "Specific, concrete 1-2 sentence instruction with numbers/metrics where possible",
-      "impact": "high|medium",
+      "impact": "high",
       "timeframe": "e.g. Today, This week, 30 days"
     }
   ]
-}
-
-Make advice specific to their niche and channel type. Include tactics around: hook optimization, posting frequency, hashtag strategy, thumbnail/title CTR, audience retention, and community engagement.`;
-
-      const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
+}`,
+          },
+        ],
         response_format: { type: "json_object" },
         max_tokens: 700,
       });

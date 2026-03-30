@@ -36,6 +36,7 @@ export const schedulerSettings = pgTable("scheduler_settings", {
 
 export const channelBranding = pgTable("channel_branding", {
   id: serial("id").primaryKey(),
+  userId: text("user_id").notNull().default(""),
   channelName: text("channel_name").default(""),
   niche: text("niche").default(""),
   tone: text("tone").default("energetic"),
@@ -43,7 +44,9 @@ export const channelBranding = pgTable("channel_branding", {
   keywords: text("keywords").default(""),
   sampleTitles: text("sample_titles").default(""),
   uploadPrivacy: text("upload_privacy").default("private"),
-});
+}, (table) => [
+  index("idx_channel_branding_user_id").on(table.userId),
+]);
 
 export const platformConnections = pgTable("platform_connections", {
   id: serial("id").primaryKey(),
