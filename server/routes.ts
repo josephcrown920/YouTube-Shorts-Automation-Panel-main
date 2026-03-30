@@ -614,18 +614,18 @@ If users ask about something unrelated to the platform, politely redirect them t
       
       if (existing.length === 0) {
         await db.insert(schedulerSettings).values({
-          postsPerDay: postsPerDay || 3,
-          postTimeHour: postTimeHour || 12,
-          cooldownDays: cooldownDays || 30,
-          isEnabled: isEnabled || false
+          postsPerDay: postsPerDay ?? 3,
+          postTimeHour: postTimeHour ?? 12,
+          cooldownDays: cooldownDays ?? 30,
+          isEnabled: isEnabled ?? false
         });
       } else {
         await db.update(schedulerSettings)
           .set({
-            postsPerDay: postsPerDay || 3,
-            postTimeHour: postTimeHour || 12,
-            cooldownDays: cooldownDays || 30,
-            isEnabled: isEnabled || false
+            postsPerDay: postsPerDay ?? 3,
+            postTimeHour: postTimeHour ?? 12,
+            cooldownDays: cooldownDays ?? 30,
+            isEnabled: isEnabled ?? false
           })
           .where(eq(schedulerSettings.id, existing[0].id));
       }

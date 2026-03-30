@@ -75,7 +75,7 @@ export default function Home() {
                 </li>
                 <li className="flex justify-between">
                   <span>AI Model</span>
-                  <span className="text-foreground">GPT-3.5 Turbo</span>
+                  <span className="text-foreground">GPT-4o Mini</span>
                 </li>
               </ul>
             </CardContent>

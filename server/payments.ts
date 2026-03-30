@@ -307,7 +307,7 @@ export function registerPaymentRoutes(app: Express) {
         amountMinor = Math.round((pricing.amount / 100) * ngnRate * 100);
         currency = "NGN";
       } else {
-        amountMinor = pricing.amount * 100;
+        amountMinor = pricing.amount;
         currency = "USD";
       }
 
