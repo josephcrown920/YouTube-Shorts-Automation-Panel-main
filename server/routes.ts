@@ -4,8 +4,8 @@ import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerPaymentRoutes } from "./payments";
 import { db } from "./db";
-import { users, videoVault, schedulerSettings, channelBranding, platformConnections, affiliateEmailCaptures, insertAffiliateEmailCaptureSchema } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { users, videoVault, schedulerSettings, channelBranding, platformConnections, affiliateEmailCaptures, insertAffiliateEmailCaptureSchema, affiliateProducts, affiliateClicks, insertAffiliateProductSchema } from "@shared/schema";
+import { eq, sql, inArray } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
 import fsPromises from "fs/promises";
@@ -1260,6 +1260,211 @@ Format: [{"title":"...","detail":"..."},...]`;
       res.sendFile(filePath);
     } catch {
       res.status(404).json({ message: "Result not found" });
+    }
+  });
+
+  app.get("/api/admin/check", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      res.json({ isAdmin: user ? isAdminUser(user.email) : false });
+    } catch (error) {
+      res.json({ isAdmin: false });
+    }
+  });
+
+  function isAdminUser(email: string | null | undefined): boolean {
+    if (!email) return false;
+    const adminEmails = (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map(e => e.trim()).filter(Boolean);
+    return adminEmails.includes(email.toLowerCase());
+  }
+
+  async function generateUniqueTrackingCode(name: string): Promise<string> {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-").slice(0, 20);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const rand = Math.random().toString(36).slice(2, 8);
+      const code = `${slug}-${rand}`;
+      const [existing] = await db.select({ id: affiliateProducts.id }).from(affiliateProducts).where(eq(affiliateProducts.trackingCode, code));
+      if (!existing) return code;
+    }
+    return `${slug}-${Date.now().toString(36)}`;
+  }
+
+  app.get("/api/affiliate/products", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const products = await db.select().from(affiliateProducts).where(eq(affiliateProducts.userId, userId));
+      const productIds = products.map(p => p.id);
+      const clicks = productIds.length > 0
+        ? await db.select({
+            productId: affiliateClicks.productId,
+            count: sql<number>`cast(count(*) as int)`,
+          }).from(affiliateClicks).where(inArray(affiliateClicks.productId, productIds)).groupBy(affiliateClicks.productId)
+        : [];
+      const clickMap: Record<number, number> = {};
+      for (const c of clicks) clickMap[c.productId] = c.count;
+      const result = products.map(p => ({ ...p, clickCount: clickMap[p.id] || 0 }));
+      res.json(result);
+    } catch (error) {
+      console.error("Affiliate products error:", error);
+      res.status(500).json({ message: "Failed to fetch products" });
+    }
+  });
+
+  app.post("/api/affiliate/products", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const trackingCode = await generateUniqueTrackingCode(req.body.name || "product");
+      const urlStr: string = req.body.url || "";
+      try {
+        const u = new URL(urlStr);
+        if (!["http:", "https:"].includes(u.protocol)) throw new Error("Invalid protocol");
+      } catch {
+        return res.status(400).json({ message: "URL must start with http:// or https://" });
+      }
+      const parsed = insertAffiliateProductSchema.safeParse({ ...req.body, userId, trackingCode });
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid product data", errors: parsed.error.flatten() });
+      }
+      const [product] = await db.insert(affiliateProducts).values(parsed.data).returning();
+      res.json(product);
+    } catch (error) {
+      console.error("Create affiliate product error:", error);
+      res.status(500).json({ message: "Failed to create product" });
+    }
+  });
+
+  app.patch("/api/affiliate/products/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const productId = parseInt(req.params.id);
+      if (isNaN(productId)) return res.status(400).json({ message: "Invalid product ID" });
+      if (req.body.url) {
+        try {
+          const u = new URL(req.body.url);
+          if (!["http:", "https:"].includes(u.protocol)) throw new Error("Invalid protocol");
+        } catch {
+          return res.status(400).json({ message: "URL must start with http:// or https://" });
+        }
+      }
+      const updateSchema = insertAffiliateProductSchema.partial().omit({ userId: true, trackingCode: true });
+      const parsed = updateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid update data", errors: parsed.error.flatten() });
+      }
+      const [existing] = await db.select().from(affiliateProducts)
+        .where(eq(affiliateProducts.id, productId));
+      if (!existing) return res.status(404).json({ message: "Product not found" });
+      if (existing.userId !== userId) return res.status(403).json({ message: "Forbidden" });
+      const [updated] = await db.update(affiliateProducts)
+        .set(parsed.data)
+        .where(eq(affiliateProducts.id, productId))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Update affiliate product error:", error);
+      res.status(500).json({ message: "Failed to update product" });
+    }
+  });
+
+  app.delete("/api/affiliate/products/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const productId = parseInt(req.params.id);
+      if (isNaN(productId)) return res.status(400).json({ message: "Invalid product ID" });
+      const [existing] = await db.select().from(affiliateProducts)
+        .where(eq(affiliateProducts.id, productId));
+      if (!existing) return res.status(404).json({ message: "Product not found" });
+      if (existing.userId !== userId) return res.status(403).json({ message: "Forbidden" });
+      await db.delete(affiliateClicks).where(eq(affiliateClicks.productId, productId));
+      await db.delete(affiliateProducts).where(eq(affiliateProducts.id, productId));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete affiliate product error:", error);
+      res.status(500).json({ message: "Failed to delete product" });
+    }
+  });
+
+  app.post("/api/affiliate/generate-content", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const productId = parseInt(req.body.productId);
+      if (!req.body.productId || isNaN(productId)) return res.status(400).json({ message: "Valid product ID required" });
+      const [product] = await db.select().from(affiliateProducts).where(eq(affiliateProducts.id, productId));
+      if (product && product.userId !== userId) return res.status(403).json({ message: "Forbidden" });
+      if (!product) return res.status(404).json({ message: "Product not found" });
+
+      const prompt = `You are an expert affiliate marketing copywriter. Generate daily promotional content for this affiliate product:
+
+Product Name: ${product.name}
+Platform: ${product.platform}
+Commission: ${product.commission || "Not specified"}
+Description: ${product.description || "Not specified"}
+
+Generate three pieces of promotional content:
+1. A short-form hook (1-2 punchy sentences, designed to grab attention instantly on social media)
+2. A YouTube Shorts script (under 60 seconds when read aloud, engaging, calls to action, mention the product naturally)
+3. A social media caption (with relevant hashtags, emojis ok, suitable for Instagram/TikTok/Twitter)
+
+Respond in this exact JSON format:
+{
+  "hook": "Your attention-grabbing hook here",
+  "script": "Your full YouTube Shorts script here",
+  "caption": "Your social media caption with hashtags here"
+}`;
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+      });
+      const content = response.choices[0]?.message?.content || "{}";
+      const result = JSON.parse(content);
+      res.json({
+        hook: result.hook || "",
+        script: result.script || "",
+        caption: result.caption || "",
+        productId: product.id,
+        productName: product.name,
+      });
+    } catch (error) {
+      console.error("Generate affiliate content error:", error);
+      res.status(500).json({ message: "Failed to generate content" });
+    }
+  });
+
+  app.get("/r/:code", async (req: Request, res: Response) => {
+    try {
+      const { code } = req.params;
+      const [product] = await db.select().from(affiliateProducts).where(eq(affiliateProducts.trackingCode, code));
+      if (!product || !product.isActive) {
+        return res.status(404).send("Link not found");
+      }
+      await db.insert(affiliateClicks).values({ productId: product.id });
+      res.redirect(302, product.url);
+    } catch (error) {
+      console.error("Redirect error:", error);
+      res.status(500).send("Server error");
     }
   });
 

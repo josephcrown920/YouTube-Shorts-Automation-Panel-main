@@ -107,6 +107,33 @@ export const insertAffiliateEmailCaptureSchema = createInsertSchema(affiliateEma
 export type AffiliateEmailCapture = typeof affiliateEmailCaptures.$inferSelect;
 export type InsertAffiliateEmailCapture = z.infer<typeof insertAffiliateEmailCaptureSchema>;
 
+export const affiliateProducts = pgTable("affiliate_products", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  trackingCode: text("tracking_code").notNull().unique(),
+  platform: text("platform").notNull().default("custom"),
+  commission: text("commission").default(""),
+  description: text("description").default(""),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const affiliateClicks = pgTable("affiliate_clicks", {
+  id: serial("id").primaryKey(),
+  productId: integer("product_id").notNull(),
+  clickedAt: timestamp("clicked_at").defaultNow(),
+});
+
+export const insertAffiliateProductSchema = createInsertSchema(affiliateProducts).omit({ id: true, createdAt: true });
+export type AffiliateProduct = typeof affiliateProducts.$inferSelect;
+export type InsertAffiliateProduct = z.infer<typeof insertAffiliateProductSchema>;
+
+export const insertAffiliateClickSchema = createInsertSchema(affiliateClicks).omit({ id: true, clickedAt: true });
+export type AffiliateClick = typeof affiliateClicks.$inferSelect;
+export type InsertAffiliateClick = z.infer<typeof insertAffiliateClickSchema>;
+
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });
 export const insertSchedulerSettingsSchema = createInsertSchema(schedulerSettings).omit({ id: true });
