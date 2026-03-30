@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   TrendingUp, Users, Zap, Loader2, Search, Copy, Check,
-  Target, Globe, MessageSquare, Clock, Flame, ChevronDown, ChevronUp,
+  Target, Globe, MessageSquare, Clock, Flame,
 } from "lucide-react";
 
 function useCopy() {
@@ -24,12 +25,12 @@ function useCopy() {
   return { copied, copy };
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({ text, label, size = "sm" }: { text: string; label: string; size?: "sm" | "default" }) {
   const { copied, copy } = useCopy();
   return (
     <Button
       variant="ghost"
-      size="sm"
+      size={size}
       className="h-7 gap-1 text-xs"
       onClick={() => copy(text, label)}
       data-testid={`button-copy-${label}`}
@@ -115,22 +116,25 @@ function AudienceFinder() {
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-muted/40 rounded-lg p-3 text-center">
                   <p className="text-xs text-muted-foreground mb-1">Age Range</p>
-                  <p className="font-semibold text-sm">{result.demographics.ageRange}</p>
+                  <p className="font-semibold text-sm" data-testid="text-demo-age">{result.demographics.ageRange}</p>
                 </div>
                 <div className="bg-muted/40 rounded-lg p-3 text-center">
                   <p className="text-xs text-muted-foreground mb-1">Gender Split</p>
-                  <p className="font-semibold text-sm">{result.demographics.gender}</p>
+                  <p className="font-semibold text-sm" data-testid="text-demo-gender">{result.demographics.gender}</p>
                 </div>
                 <div className="bg-muted/40 rounded-lg p-3 text-center">
                   <p className="text-xs text-muted-foreground mb-1">Top Regions</p>
-                  <p className="font-semibold text-sm">{result.demographics.location}</p>
+                  <p className="font-semibold text-sm" data-testid="text-demo-location">{result.demographics.location}</p>
                 </div>
               </div>
             )}
 
             {result.interests && result.interests.length > 0 && (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Key Interests</p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Key Interests</p>
+                  <CopyButton text={result.interests.join(", ")} label="interests" />
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {result.interests.map((interest, i) => (
                     <Badge key={i} variant="secondary" data-testid={`badge-interest-${i}`}>{interest}</Badge>
@@ -158,7 +162,10 @@ function AudienceFinder() {
 
             {result.searchTerms && result.searchTerms.length > 0 && (
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">High-Volume Search Terms</p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">High-Volume Search Terms</p>
+                  <CopyButton text={result.searchTerms.join(", ")} label="search-terms" />
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {result.searchTerms.map((term, i) => (
                     <div key={i} className="flex items-center gap-1 bg-primary/10 text-primary text-xs px-3 py-1.5 rounded-full font-medium" data-testid={`search-term-${i}`}>
@@ -202,13 +209,13 @@ interface EngagementResult {
   platforms?: PlatformCaption[];
 }
 
+const PLATFORM_TABS = ["YouTube Shorts", "TikTok", "Instagram Reels", "Facebook"];
+
 function EngagementToolkit() {
   const { toast } = useToast();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [result, setResult] = useState<EngagementResult | null>(null);
-  const [expanded, setExpanded] = useState<number | null>(0);
-  const { copied, copy } = useCopy();
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -217,7 +224,6 @@ function EngagementToolkit() {
     },
     onSuccess: (data) => {
       setResult(data);
-      setExpanded(0);
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to generate captions. Try again.", variant: "destructive" });
@@ -226,6 +232,9 @@ function EngagementToolkit() {
 
   const buildHashtagString = (hashtags: PlatformCaption["hashtags"]) =>
     [...(hashtags.mega || []), ...(hashtags.niche || []), ...(hashtags.micro || [])].join(" ");
+
+  const getTabValue = (platform: string) =>
+    platform.toLowerCase().replace(/\s+/g, "-");
 
   return (
     <Card>
@@ -275,63 +284,70 @@ function EngagementToolkit() {
           </Button>
         </div>
 
-        {result?.platforms && result.platforms.length > 0 && (
-          <div className="space-y-2 pt-1">
-            {result.platforms.map((p, i) => (
-              <div key={i} className="border border-border rounded-lg overflow-hidden" data-testid={`platform-card-${i}`}>
-                <button
-                  className="w-full flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-                  onClick={() => setExpanded(expanded === i ? null : i)}
-                  data-testid={`button-expand-platform-${i}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-primary" />
-                    <span className="font-medium text-sm">{p.platform}</span>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Clock className="w-3 h-3" />
-                      {p.bestTime}
-                    </div>
-                  </div>
-                  {expanded === i ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-                </button>
-
-                {expanded === i && (
-                  <div className="px-3 pb-3 space-y-3 border-t border-border">
-                    <div className="pt-3">
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Caption</p>
-                        <CopyButton text={p.caption} label={`caption-${i}`} />
-                      </div>
-                      <p className="text-sm bg-muted/40 rounded p-2">{p.caption}</p>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Hashtags</p>
-                        <CopyButton text={buildHashtagString(p.hashtags)} label={`hashtags-${i}`} />
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {p.hashtags.mega?.map((h, j) => (
-                          <span key={j} className="text-xs bg-primary/15 text-primary px-2 py-0.5 rounded-full">{h}</span>
-                        ))}
-                        {p.hashtags.niche?.map((h, j) => (
-                          <span key={j} className="text-xs bg-secondary px-2 py-0.5 rounded-full">{h}</span>
-                        ))}
-                        {p.hashtags.micro?.map((h, j) => (
-                          <span key={j} className="text-xs bg-muted px-2 py-0.5 rounded-full text-muted-foreground">{h}</span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-2 p-2 bg-primary/5 rounded-lg">
-                      <Target className="w-3.5 h-3.5 text-primary mt-0.5 shrink-0" />
-                      <p className="text-xs"><span className="font-medium">CTA: </span>{p.cta}</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
+        {mutation.isPending && (
+          <div className="py-6 text-center text-muted-foreground">
+            <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-primary" />
+            <p className="text-sm">Crafting platform-specific content...</p>
           </div>
+        )}
+
+        {result?.platforms && result.platforms.length > 0 && !mutation.isPending && (
+          <Tabs defaultValue={getTabValue(result.platforms[0]?.platform ?? PLATFORM_TABS[0])} data-testid="tabs-engagement">
+            <TabsList className="w-full grid grid-cols-4">
+              {result.platforms.map((p) => (
+                <TabsTrigger
+                  key={p.platform}
+                  value={getTabValue(p.platform)}
+                  className="text-xs"
+                  data-testid={`tab-${getTabValue(p.platform)}`}
+                >
+                  {p.platform === "YouTube Shorts" ? "YT Shorts" :
+                   p.platform === "Instagram Reels" ? "Reels" :
+                   p.platform}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+
+            {result.platforms.map((p, i) => (
+              <TabsContent key={p.platform} value={getTabValue(p.platform)} className="space-y-3 mt-3" data-testid={`tab-content-${getTabValue(p.platform)}`}>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Clock className="w-3 h-3" />
+                  Best time to post: <span className="font-medium text-foreground">{p.bestTime}</span>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Caption</p>
+                    <CopyButton text={p.caption} label={`caption-${i}`} />
+                  </div>
+                  <p className="text-sm bg-muted/40 rounded-lg p-3 leading-relaxed" data-testid={`text-caption-${i}`}>{p.caption}</p>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Hashtags</p>
+                    <CopyButton text={buildHashtagString(p.hashtags)} label={`hashtags-${i}`} />
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {p.hashtags.mega?.map((h, j) => (
+                      <span key={j} className="text-xs bg-primary/15 text-primary px-2 py-0.5 rounded-full">{h}</span>
+                    ))}
+                    {p.hashtags.niche?.map((h, j) => (
+                      <span key={j} className="text-xs bg-secondary px-2 py-0.5 rounded-full">{h}</span>
+                    ))}
+                    {p.hashtags.micro?.map((h, j) => (
+                      <span key={j} className="text-xs bg-muted px-2 py-0.5 rounded-full text-muted-foreground">{h}</span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2 p-2 bg-primary/5 rounded-lg">
+                  <Target className="w-3.5 h-3.5 text-primary mt-0.5 shrink-0" />
+                  <p className="text-xs"><span className="font-medium">CTA: </span>{p.cta}</p>
+                </div>
+              </TabsContent>
+            ))}
+          </Tabs>
         )}
       </CardContent>
     </Card>
@@ -366,6 +382,11 @@ function GrowthCoach() {
     },
   });
 
+  const buildFullPlan = (actions: GrowthAction[]) =>
+    actions.map((a, i) =>
+      `${i + 1}. ${a.title} (${a.impact} impact, ${a.timeframe})\n   ${a.detail}`
+    ).join("\n\n");
+
   return (
     <Card>
       <CardHeader>
@@ -398,8 +419,11 @@ function GrowthCoach() {
           </div>
         )}
 
-        {result?.actions && !mutation.isPending && (
+        {result?.actions && result.actions.length > 0 && !mutation.isPending && (
           <div className="space-y-3">
+            <div className="flex justify-end">
+              <CopyButton text={buildFullPlan(result.actions)} label="full-plan" />
+            </div>
             {result.actions.map((action, i) => (
               <div
                 key={i}
@@ -414,18 +438,21 @@ function GrowthCoach() {
                   {i + 1}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <p className="font-medium text-sm">{action.title}</p>
-                    <Badge
-                      variant={action.impact === "high" ? "default" : "secondary"}
-                      className="text-[10px] h-4 px-1.5"
-                    >
-                      {action.impact} impact
-                    </Badge>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Clock className="w-3 h-3" />
-                      {action.timeframe}
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-medium text-sm">{action.title}</p>
+                      <Badge
+                        variant={action.impact === "high" ? "default" : "secondary"}
+                        className="text-[10px] h-4 px-1.5"
+                      >
+                        {action.impact} impact
+                      </Badge>
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Clock className="w-3 h-3" />
+                        {action.timeframe}
+                      </div>
                     </div>
+                    <CopyButton text={`${action.title}\n${action.detail}`} label={`action-${i}`} />
                   </div>
                   <p className="text-xs text-muted-foreground">{action.detail}</p>
                 </div>
