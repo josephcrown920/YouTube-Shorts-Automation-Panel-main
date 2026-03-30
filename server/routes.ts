@@ -1561,11 +1561,11 @@ Generate platform-specific captions and hashtags for this content:
 Title: "${title}"
 ${description ? `Description: "${description}"` : ""}${brandingContext}
 
-Return a JSON object with:
+Return a JSON object with exactly 4 platforms in this order: YouTube Shorts, TikTok, Instagram Reels, Facebook:
 {
   "platforms": [
     {
-      "platform": "YouTube",
+      "platform": "YouTube Shorts",
       "caption": "Full SEO-optimized description under 500 chars",
       "hashtags": { "mega": ["#shorts","#viral"], "niche": ["#niche1"], "micro": ["#micro1"] },
       "bestTime": "e.g. 7pm-9pm EST",
@@ -1579,10 +1579,17 @@ Return a JSON object with:
       "cta": "specific call to action"
     },
     {
-      "platform": "Instagram",
+      "platform": "Instagram Reels",
       "caption": "Engaging Reels caption under 300 chars",
       "hashtags": { "mega": ["#reels","#explore"], "niche": ["#niche1"], "micro": ["#micro1"] },
       "bestTime": "e.g. 11am-1pm EST",
+      "cta": "specific call to action"
+    },
+    {
+      "platform": "Facebook",
+      "caption": "Engaging Facebook Reels/video caption under 400 chars",
+      "hashtags": { "mega": ["#video","#trending"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 1pm-4pm EST",
       "cta": "specific call to action"
     }
   ]
@@ -1623,7 +1630,7 @@ Return a JSON object with:
 
 Creator profile: ${brandingContext}
 
-Return a JSON object with 6 prioritized action items:
+Return a JSON object with exactly 5 prioritized action items:
 {
   "actions": [
     {
