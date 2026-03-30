@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, index, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -46,6 +46,7 @@ export const channelBranding = pgTable("channel_branding", {
   uploadPrivacy: text("upload_privacy").default("private"),
 }, (table) => [
   index("idx_channel_branding_user_id").on(table.userId),
+  unique("uq_channel_branding_user_id").on(table.userId),
 ]);
 
 export const platformConnections = pgTable("platform_connections", {
