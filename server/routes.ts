@@ -1487,5 +1487,170 @@ Respond in this exact JSON format:
     }
   });
 
+  app.post("/api/growth/audience-finder", isAuthenticated, async (req, res) => {
+    const { topic } = req.body;
+    if (!topic) return res.status(400).json({ message: "Topic is required" });
+
+    try {
+      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const branding = brandingRows[0];
+
+      let brandingContext = "";
+      if (branding) {
+        const parts = [];
+        if (branding.channelName) parts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) parts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) parts.push(`Tone: ${branding.tone}`);
+        if (branding.targetAudience) parts.push(`Target audience: ${branding.targetAudience}`);
+        if (branding.keywords) parts.push(`Keywords: ${branding.keywords}`);
+        if (parts.length > 0) brandingContext = `\n\nChannel context:\n${parts.join("\n")}`;
+      }
+
+      const prompt = `You are an expert audience research strategist for social media creators.
+
+Find the exact audience for this video/content topic: "${topic}"${brandingContext}
+
+Return a JSON object with:
+{
+  "demographics": { "ageRange": "e.g. 18-28", "gender": "e.g. 60% male, 40% female", "location": "top regions" },
+  "interests": ["list", "of", "6", "specific", "interests"],
+  "platforms": [
+    { "name": "YouTube", "strategy": "one sentence strategy" },
+    { "name": "TikTok", "strategy": "one sentence strategy" },
+    { "name": "Instagram", "strategy": "one sentence strategy" }
+  ],
+  "communities": ["subreddit or Facebook group examples, 4 items"],
+  "searchTerms": ["high-volume", "search", "terms", "they", "use", "6 items"]
+}`;
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 600,
+      });
+
+      const result = JSON.parse(response.choices[0]?.message?.content || "{}");
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      console.error("Audience finder error:", error);
+      res.status(500).json({ message: "Failed to analyze audience" });
+    }
+  });
+
+  app.post("/api/growth/engagement-toolkit", isAuthenticated, async (req, res) => {
+    const { title, description } = req.body;
+    if (!title) return res.status(400).json({ message: "Title is required" });
+
+    try {
+      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const branding = brandingRows[0];
+
+      let brandingContext = "";
+      if (branding) {
+        const parts = [];
+        if (branding.channelName) parts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) parts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) parts.push(`Tone: ${branding.tone}`);
+        if (parts.length > 0) brandingContext = `\n\nChannel context:\n${parts.join("\n")}`;
+      }
+
+      const prompt = `You are a cross-platform social media strategist.
+
+Generate platform-specific captions and hashtags for this content:
+Title: "${title}"
+${description ? `Description: "${description}"` : ""}${brandingContext}
+
+Return a JSON object with:
+{
+  "platforms": [
+    {
+      "platform": "YouTube",
+      "caption": "Full SEO-optimized description under 500 chars",
+      "hashtags": { "mega": ["#shorts","#viral"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 7pm-9pm EST",
+      "cta": "specific call to action"
+    },
+    {
+      "platform": "TikTok",
+      "caption": "Casual engaging caption under 300 chars",
+      "hashtags": { "mega": ["#fyp","#foryou"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 6pm-8pm EST",
+      "cta": "specific call to action"
+    },
+    {
+      "platform": "Instagram",
+      "caption": "Engaging Reels caption under 300 chars",
+      "hashtags": { "mega": ["#reels","#explore"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 11am-1pm EST",
+      "cta": "specific call to action"
+    }
+  ]
+}`;
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 800,
+      });
+
+      const result = JSON.parse(response.choices[0]?.message?.content || "{}");
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      console.error("Engagement toolkit error:", error);
+      res.status(500).json({ message: "Failed to generate engagement content" });
+    }
+  });
+
+  app.post("/api/growth/coach", isAuthenticated, async (req, res) => {
+    try {
+      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const branding = brandingRows[0];
+
+      let brandingContext = "General YouTube Shorts creator";
+      if (branding) {
+        const parts = [];
+        if (branding.channelName) parts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) parts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) parts.push(`Tone: ${branding.tone}`);
+        if (branding.targetAudience) parts.push(`Target audience: ${branding.targetAudience}`);
+        if (branding.keywords) parts.push(`Keywords: ${branding.keywords}`);
+        if (parts.length > 0) brandingContext = parts.join(", ");
+      }
+
+      const prompt = `You are an elite YouTube Shorts growth coach. Give hyper-specific, actionable growth advice.
+
+Creator profile: ${brandingContext}
+
+Return a JSON object with 6 prioritized action items:
+{
+  "actions": [
+    {
+      "title": "Short, punchy action title",
+      "detail": "Specific, concrete 1-2 sentence instruction with numbers/metrics where possible",
+      "impact": "high|medium",
+      "timeframe": "e.g. Today, This week, 30 days"
+    }
+  ]
+}
+
+Make advice specific to their niche and channel type. Include tactics around: hook optimization, posting frequency, hashtag strategy, thumbnail/title CTR, audience retention, and community engagement.`;
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 700,
+      });
+
+      const result = JSON.parse(response.choices[0]?.message?.content || "{}");
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      console.error("Growth coach error:", error);
+      res.status(500).json({ message: "Failed to generate growth plan" });
+    }
+  });
+
   return httpServer;
 }
