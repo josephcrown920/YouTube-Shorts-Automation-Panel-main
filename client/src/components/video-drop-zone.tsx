@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from "react";
-import { Upload, X, CheckCircle2, AlertCircle, FileVideo, Smartphone } from "lucide-react";
+import { Upload, X, CheckCircle2, AlertCircle, FileVideo, FileAudio, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
@@ -40,10 +40,11 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
 
   const addFiles = useCallback((newFiles: FileList | File[]) => {
     const videoFiles = Array.from(newFiles).filter(f =>
-      f.type.startsWith("video/") || /\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v)$/i.test(f.name)
+      f.type.startsWith("video/") || f.type.startsWith("audio/") ||
+      /\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v|mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(f.name)
     );
     if (videoFiles.length === 0) {
-      toast({ title: "No video files found", description: "Only video files are accepted.", variant: "destructive" });
+      toast({ title: "No media files found", description: "Only video and audio files are accepted.", variant: "destructive" });
       return;
     }
     const uploads: UploadFile[] = videoFiles.map(f => ({
@@ -116,7 +117,7 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
     setIsUploading(false);
     const desc = failCount > 0
       ? `${successCount} uploaded, ${failCount} failed`
-      : `${successCount} video(s) uploaded`;
+      : `${successCount} file(s) uploaded`;
     toast({ title: "Upload complete", description: desc });
     onUploadComplete?.();
   };
@@ -159,7 +160,7 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
         <input
           ref={fileInputRef}
           type="file"
-          accept="video/*"
+          accept="video/*,audio/*"
           multiple
           className="hidden"
           onChange={handleFileSelect}
@@ -168,7 +169,7 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
         <input
           ref={galleryInputRef}
           type="file"
-          accept="video/mp4,video/quicktime,video/x-m4v,video/*"
+          accept="video/mp4,video/quicktime,video/x-m4v,video/*,audio/*"
           multiple
           className="hidden"
           onChange={handleFileSelect}
@@ -181,7 +182,7 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
           data-testid={`button-quick-upload-${destination}`}
         >
           <Upload className="w-4 h-4 mr-2" />
-          Upload Videos
+          Upload Files
         </Button>
         <Button
           variant="outline"
@@ -201,7 +202,7 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
       <input
         ref={fileInputRef}
         type="file"
-        accept="video/*"
+        accept="video/*,audio/*"
         multiple
         className="hidden"
         onChange={handleFileSelect}
@@ -210,7 +211,7 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
       <input
         ref={galleryInputRef}
         type="file"
-        accept="video/mp4,video/quicktime,video/x-m4v,video/*"
+        accept="video/mp4,video/quicktime,video/x-m4v,video/*,audio/*"
         multiple
         className="hidden"
         onChange={handleFileSelect}
@@ -238,10 +239,10 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
           </div>
           <div>
             <p className={`font-medium ${compact ? "text-sm" : "text-base"}`}>
-              {isDragging ? "Drop videos here" : "Drag & drop videos here"}
+              {isDragging ? "Drop files here" : "Drag & drop video or audio here"}
             </p>
             <p className="text-muted-foreground text-xs mt-1">
-              or tap to pick from your photo library
+              MP4, MOV, AVI, MKV, MP3, WAV, M4A, AAC and more
             </p>
           </div>
           <div className="flex gap-2 mt-1">
@@ -306,6 +307,8 @@ export function VideoDropZone({ destination, onUploadComplete, compact = false }
                   <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
                 ) : f.status === "error" ? (
                   <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
+                ) : f.file.type.startsWith("audio/") || /\.(mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(f.file.name) ? (
+                  <FileAudio className="w-4 h-4 text-primary shrink-0" />
                 ) : (
                   <FileVideo className="w-4 h-4 text-primary shrink-0" />
                 )}

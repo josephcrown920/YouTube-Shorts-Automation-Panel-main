@@ -2,7 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Upload, Trash2, Send, Film, HardDrive, RefreshCw, FileVideo, Search, SendHorizonal, CheckSquare } from "lucide-react";
+import { Upload, Trash2, Send, Film, HardDrive, RefreshCw, FileVideo, FileAudio, Search, SendHorizonal, CheckSquare } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
@@ -127,8 +127,8 @@ export default function VaultPage() {
     <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight" data-testid="text-vault-title">Video Vault</h1>
-          <p className="text-sm text-muted-foreground mt-1">Store, manage, and send videos to the automation queue</p>
+          <h1 className="text-2xl font-bold tracking-tight" data-testid="text-vault-title">Media Vault</h1>
+          <p className="text-sm text-muted-foreground mt-1">Store, manage, and send videos and audio to the automation queue</p>
         </div>
         <div className="flex gap-2">
           <Button
@@ -137,7 +137,7 @@ export default function VaultPage() {
             data-testid="button-toggle-dropzone"
           >
             <Upload className="w-4 h-4 mr-2" />
-            {showDropZone ? "Hide Upload" : "Upload Videos"}
+            {showDropZone ? "Hide Upload" : "Upload Files"}
           </Button>
           {(files?.length ?? 0) > 0 && (
             <Button
@@ -172,7 +172,7 @@ export default function VaultPage() {
             </div>
             <div>
               <p className="text-2xl font-bold" data-testid="text-vault-count">{files?.length ?? 0}</p>
-              <p className="text-xs text-muted-foreground">Videos in Vault</p>
+              <p className="text-xs text-muted-foreground">Files in Vault</p>
             </div>
           </CardContent>
         </Card>
@@ -203,7 +203,7 @@ export default function VaultPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
           <div className="flex items-center gap-3">
-            <CardTitle className="text-base">Your Videos</CardTitle>
+            <CardTitle className="text-base">Your Files</CardTitle>
             {selected.size > 0 && (
               <Button
                 size="sm"
@@ -231,7 +231,7 @@ export default function VaultPage() {
             <div className="relative w-full max-w-xs">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search videos..."
+                placeholder="Search files..."
                 className="pl-9"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -248,15 +248,15 @@ export default function VaultPage() {
           ) : filteredFiles.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <FileVideo className="w-12 h-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">No videos in your vault</p>
-              <p className="text-sm mt-1">Upload videos to get started</p>
+              <p className="font-medium">No files in your vault</p>
+              <p className="text-sm mt-1">Upload videos or audio to get started</p>
               <Button
                 className="mt-4"
                 onClick={() => setShowDropZone(true)}
                 data-testid="button-empty-upload"
               >
                 <Upload className="w-4 h-4 mr-2" />
-                Upload Your First Video
+                Upload Your First File
               </Button>
             </div>
           ) : (
@@ -284,7 +284,10 @@ export default function VaultPage() {
                         </svg>
                       )}
                     </div>
-                    <FileVideo className="w-5 h-5 text-primary shrink-0" />
+                    {/\.(mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(file.filename)
+                      ? <FileAudio className="w-5 h-5 text-primary shrink-0" />
+                      : <FileVideo className="w-5 h-5 text-primary shrink-0" />
+                    }
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{file.filename}</p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">

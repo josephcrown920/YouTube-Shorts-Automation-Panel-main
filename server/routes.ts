@@ -76,7 +76,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const entries = await fsPromises.readdir(rawVideosDir);
       const files = [];
       for (const filename of entries) {
-        if (!/\.(mp4|mov|avi|mkv)$/i.test(filename)) continue;
+        if (!/\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v|mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(filename)) continue;
         const filePath = path.join(rawVideosDir, filename);
         const stats = await fsPromises.stat(filePath);
         if (stats.size > 0) {
@@ -431,7 +431,7 @@ If users ask about something unrelated to the platform, politely redirect them t
     let pendingCount = 0;
     try {
       const entries = await fsPromises.readdir(rawVideosDir);
-      const videoFiles = entries.filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f));
+      const videoFiles = entries.filter(f => /\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v|mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(f));
       for (const file of videoFiles) {
         const stats = await fsPromises.stat(path.join(rawVideosDir, file));
         if (stats.size > 0) pendingCount++;
@@ -459,7 +459,7 @@ If users ask about something unrelated to the platform, politely redirect them t
       const entries = await fsPromises.readdir(vaultDir);
       const files = [];
       for (const filename of entries) {
-        if (!/\.(mp4|mov|avi|mkv)$/i.test(filename)) continue;
+        if (!/\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v|mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(filename)) continue;
         const filePath = path.join(vaultDir, filename);
         const stats = await fsPromises.stat(filePath);
         if (stats.size > 0) {
