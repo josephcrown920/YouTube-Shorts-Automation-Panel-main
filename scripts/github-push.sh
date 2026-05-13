@@ -1,6 +1,7 @@
 #!/bin/bash
 
 INTERVAL=3600
+REPO_URL="https://github.com/josephcrown920/NBAs-YouTube-Shorts-Automation-Panel-main-one"
 
 echo "[GitHub Sync] Starting hourly push to GitHub..."
 

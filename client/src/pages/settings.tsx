@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
-import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen, Sparkles, RefreshCw, Share2, Copy, CheckCircle2, Users } from "lucide-react";
+import { useLocation } from "wouter";
+import { Settings, Clock, Calendar, Repeat, Play, Upload, FolderOpen, Sparkles, RefreshCw, Share2, Copy, CheckCircle2, Users, AlertTriangle, Trash2, XCircle } from "lucide-react";
 
 interface SchedulerSettings {
   postsPerDay: number;
@@ -105,6 +107,141 @@ function ReferralSection() {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+interface SubStatus {
+  subscriptionStatus: string;
+  subscriptionActivatedAt: string | null;
+}
+
+function AccountManagement() {
+  const { toast } = useToast();
+  const [, navigate] = useLocation();
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  const { data: sub } = useQuery<SubStatus>({ queryKey: ["/api/subscription/status"] });
+
+  const cancelMutation = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/subscription/cancel"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/subscription/status"] });
+      setCancelOpen(false);
+      toast({ title: "Subscription cancelled", description: "Your access has ended." });
+    },
+    onError: (e: any) => toast({ title: "Error", description: e.message || "Failed to cancel.", variant: "destructive" }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => apiRequest("DELETE", "/api/account"),
+    onSuccess: () => {
+      setDeleteOpen(false);
+      toast({ title: "Account deleted", description: "Your account and data have been removed." });
+      setTimeout(() => { window.location.href = "/"; }, 1500);
+    },
+    onError: (e: any) => toast({ title: "Error", description: e.message || "Failed to delete account.", variant: "destructive" }),
+  });
+
+  const isActive = sub?.subscriptionStatus === "active";
+
+  return (
+    <>
+      <Card className="bg-[#1a1a1a] border-red-900/40">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-red-500" />
+            Account Management
+          </CardTitle>
+          <CardDescription>Manage your subscription and account data.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {isActive && (
+            <div className="flex items-center justify-between p-3 bg-[#0f0f0f] rounded-lg border border-[#333]">
+              <div>
+                <p className="text-sm font-medium text-white">Cancel Subscription</p>
+                <p className="text-xs text-gray-500 mt-0.5">Ends your access immediately. No refunds on manual payments.</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-red-800 text-red-400 hover:bg-red-900/20 shrink-0"
+                onClick={() => setCancelOpen(true)}
+                data-testid="button-cancel-subscription"
+              >
+                <XCircle className="w-4 h-4 mr-1" />
+                Cancel
+              </Button>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between p-3 bg-[#0f0f0f] rounded-lg border border-red-900/30">
+            <div>
+              <p className="text-sm font-medium text-white">Delete Account</p>
+              <p className="text-xs text-gray-500 mt-0.5">Permanently deletes your account and all associated data. This cannot be undone.</p>
+            </div>
+            <Button
+              variant="destructive"
+              size="sm"
+              className="shrink-0"
+              onClick={() => setDeleteOpen(true)}
+              data-testid="button-delete-account"
+            >
+              <Trash2 className="w-4 h-4 mr-1" />
+              Delete
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+        <DialogContent className="bg-[#1a1a1a] border-[#333] text-white">
+          <DialogHeader>
+            <DialogTitle>Cancel Subscription?</DialogTitle>
+            <DialogDescription className="text-gray-400">
+              Your access will end immediately. Manual payments (crypto/bank) are non-refundable.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="border-[#333] text-white" onClick={() => setCancelOpen(false)}>
+              Keep Subscription
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={cancelMutation.isPending}
+              onClick={() => cancelMutation.mutate()}
+              data-testid="button-confirm-cancel"
+            >
+              {cancelMutation.isPending ? "Cancelling…" : "Yes, Cancel"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="bg-[#1a1a1a] border-[#333] text-white">
+          <DialogHeader>
+            <DialogTitle>Delete Account Permanently?</DialogTitle>
+            <DialogDescription className="text-gray-400">
+              This will permanently delete your account, branding settings, platform connections, and referral history. This <strong className="text-white">cannot be undone</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="border-[#333] text-white" onClick={() => setDeleteOpen(false)}>
+              Keep My Account
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate()}
+              data-testid="button-confirm-delete"
+            >
+              {deleteMutation.isPending ? "Deleting…" : "Delete My Account"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -432,6 +569,7 @@ export default function SettingsPage() {
       </Card>
 
       <ReferralSection />
+      <AccountManagement />
     </div>
   );
 }

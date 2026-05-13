@@ -2,10 +2,10 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
-import { registerStripeRoutes } from "./stripe";
+import { registerPaymentRoutes } from "./payments";
 import { db } from "./db";
-import { users, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { users, videoVault, schedulerSettings, channelBranding, platformConnections, affiliateEmailCaptures, insertAffiliateEmailCaptureSchema, affiliateProducts, affiliateClicks, insertAffiliateProductSchema, referrals } from "@shared/schema";
+import { eq, sql, inArray } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
 import fsPromises from "fs/promises";
@@ -75,6 +75,18 @@ interface MulterRequest extends Request {
   file?: Express.Multer.File;
 }
 
+interface AuthenticatedRequest extends Request {
+  user: {
+    claims: {
+      sub: string;
+      email?: string;
+      first_name?: string;
+      last_name?: string;
+      profile_image_url?: string;
+    };
+  };
+}
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_req: Request, _file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
@@ -95,7 +107,7 @@ const upload = multer({
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   await setupAuth(app);
   registerAuthRoutes(app);
-  registerStripeRoutes(app);
+  registerPaymentRoutes(app);
 
   // Google domain verification route
   app.get(/^\/google[a-zA-Z0-9_-]+\.html$/, (req: Request, res: Response) => {
@@ -163,7 +175,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const entries = await fsPromises.readdir(rawVideosDir);
       const files = [];
       for (const filename of entries) {
-        if (!/\.(mp4|mov|avi|mkv)$/i.test(filename)) continue;
+        if (!/\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v|mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(filename)) continue;
         const filePath = path.join(rawVideosDir, filename);
         const stats = await fsPromises.stat(filePath);
         if (stats.size > 0) {
@@ -237,10 +249,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
     const { filename } = parsed.data;
     const videoName = filename || "sample_video.mp4";
+    const userId = req.user!.claims.sub;
     
     try {
       
-      const brandingRows = await db.select().from(channelBranding).limit(1);
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       const branding = brandingRows[0];
       
       let brandingContext = "";
@@ -373,14 +386,39 @@ Respond in this exact JSON format:
     message: z.string().min(1).max(5000),
   });
 
+  app.delete("/api/account", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      await db.delete(channelBranding).where(eq(channelBranding.userId, userId));
+      await db.delete(platformConnections).where(eq(platformConnections.userId, userId));
+      await db.delete(referrals).where(eq(referrals.referrerId, userId));
+      await db.delete(referrals).where(eq(referrals.referredId, userId));
+      await db.delete(users).where(eq(users.id, userId));
+
+      req.logout(() => {
+        res.json({ success: true, message: "Account deleted" });
+      });
+    } catch (error) {
+      console.error("Delete account error:", error);
+      res.status(500).json({ message: "Failed to delete account" });
+    }
+  });
+
   app.post("/api/contact", async (req: any, res: Response) => {
     const parsed = contactSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ message: "Subject and message are required" });
     }
     const { email, subject, message } = parsed.data;
-    const senderEmail = email || req.user?.claims?.sub || "anonymous";
+    const senderEmail = email || req.user?.claims?.email || req.user?.claims?.sub || "anonymous";
     console.log(`[Contact] From: ${senderEmail} | Subject: ${subject} | Message: ${message}`);
+    const { sendTelegramAlert } = await import("./notify");
+    sendTelegramAlert(
+      `📩 <b>Contact Form Submission</b>\n👤 From: ${senderEmail}\n📌 Subject: ${subject}\n💬 Message:\n${message}`
+    );
     res.json({ success: true });
   });
 
@@ -390,6 +428,69 @@ Respond in this exact JSON format:
       role: z.enum(["user", "assistant"]),
       content: z.string().max(2000),
     })).max(20).optional(),
+  });
+
+  const audioUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 25 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav", "audio/x-m4a"];
+      if (!allowed.includes(file.mimetype)) {
+        return cb(new Error(`Unsupported audio format: ${file.mimetype}`));
+      }
+      cb(null, true);
+    },
+  });
+
+  app.post("/api/ai/transcribe", isAuthenticated, (req: Request, res: Response, next: NextFunction) => {
+    audioUpload.single("audio")(req, res, (err: unknown) => {
+      if (err instanceof Error) {
+        if ((err as NodeJS.ErrnoException).code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({ message: "Audio file is too large (max 25 MB)" });
+        }
+        return res.status(415).json({ message: err.message || "Unsupported audio format" });
+      }
+      if (err) {
+        return res.status(415).json({ message: "Unsupported audio format" });
+      }
+      next();
+    });
+  }, async (req: MulterRequest, res: Response) => {
+    if (!req.file) {
+      return res.status(400).json({ message: "No audio file provided" });
+    }
+    try {
+      const audioFile = new File([req.file.buffer], req.file.originalname || "audio.webm", { type: req.file.mimetype });
+      const transcription = await openaiClient.audio.transcriptions.create({
+        model: "whisper-1",
+        file: audioFile,
+        language: "en",
+      });
+      res.json({ text: transcription.text });
+    } catch (error: any) {
+      console.error("Transcription error:", error);
+      res.status(500).json({ message: "Transcription failed" });
+    }
+  });
+
+  app.post("/api/ai/speak", isAuthenticated, async (req, res) => {
+    const { text } = req.body;
+    if (!text || typeof text !== "string") return res.status(400).json({ message: "Text is required" });
+    const input = text.slice(0, 4096);
+    try {
+      const mp3 = await openaiClient.audio.speech.create({
+        model: "tts-1",
+        voice: "alloy",
+        input,
+      });
+      const buffer = Buffer.from(await mp3.arrayBuffer());
+      res.set("Content-Type", "audio/mpeg");
+      res.set("Content-Length", String(buffer.length));
+      res.send(buffer);
+    } catch (error: any) {
+      console.error("TTS error:", error);
+      res.status(500).json({ message: "Text-to-speech failed" });
+    }
   });
 
   app.post("/api/ai/chat", isAuthenticated, async (req, res) => {
@@ -487,7 +588,7 @@ If users ask about something unrelated to the platform, politely redirect them t
     let pendingCount = 0;
     try {
       const entries = await fsPromises.readdir(rawVideosDir);
-      const videoFiles = entries.filter(f => /\.(mp4|mov|avi|mkv)$/i.test(f));
+      const videoFiles = entries.filter(f => /\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v|mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(f));
       for (const file of videoFiles) {
         const stats = await fsPromises.stat(path.join(rawVideosDir, file));
         if (stats.size > 0) pendingCount++;
@@ -515,7 +616,7 @@ If users ask about something unrelated to the platform, politely redirect them t
       const entries = await fsPromises.readdir(vaultDir);
       const files = [];
       for (const filename of entries) {
-        if (!/\.(mp4|mov|avi|mkv)$/i.test(filename)) continue;
+        if (!/\.(mp4|mov|avi|mkv|webm|flv|wmv|m4v|mp3|wav|aac|m4a|ogg|flac|opus|wma)$/i.test(filename)) continue;
         const filePath = path.join(vaultDir, filename);
         const stats = await fsPromises.stat(filePath);
         if (stats.size > 0) {
@@ -708,18 +809,18 @@ If users ask about something unrelated to the platform, politely redirect them t
       
       if (existing.length === 0) {
         await db.insert(schedulerSettings).values({
-          postsPerDay: postsPerDay || 3,
-          postTimeHour: postTimeHour !== undefined ? postTimeHour : 12,
-          cooldownDays: cooldownDays || 30,
-          isEnabled: isEnabled || false
+          postsPerDay: postsPerDay ?? 3,
+          postTimeHour: postTimeHour ?? 12,
+          cooldownDays: cooldownDays ?? 30,
+          isEnabled: isEnabled ?? false
         });
       } else {
         await db.update(schedulerSettings)
           .set({
-            postsPerDay: postsPerDay || 3,
-            postTimeHour: postTimeHour !== undefined ? postTimeHour : 12,
-            cooldownDays: cooldownDays || 30,
-            isEnabled: isEnabled || false
+            postsPerDay: postsPerDay ?? 3,
+            postTimeHour: postTimeHour ?? 12,
+            cooldownDays: cooldownDays ?? 30,
+            isEnabled: isEnabled ?? false
           })
           .where(eq(schedulerSettings.id, existing[0].id));
       }
@@ -955,11 +1056,12 @@ Format: [{"title":"...","detail":"..."},...]`;
     });
   });
 
-  app.get("/api/branding", isAuthenticated, async (_req, res) => {
+  app.get("/api/branding", isAuthenticated, async (req: Request, res) => {
     try {
-      const rows = await db.select().from(channelBranding).limit(1);
+      const userId = req.user!.claims.sub;
+      const rows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
       if (rows.length === 0) {
-        const [newRow] = await db.insert(channelBranding).values({}).returning();
+        const [newRow] = await db.insert(channelBranding).values({ userId }).returning();
         return res.json(newRow);
       }
       res.json(rows[0]);
@@ -978,8 +1080,9 @@ Format: [{"title":"...","detail":"..."},...]`;
     uploadPrivacy: z.enum(["public", "private", "unlisted"]).optional().nullable(),
   });
 
-  app.put("/api/branding", isAuthenticated, async (req, res) => {
+  app.put("/api/branding", isAuthenticated, async (req: any, res) => {
     try {
+      const userId: string = req.user?.claims?.sub || "";
       const parsed = brandingSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: "Invalid branding data" });
@@ -988,13 +1091,13 @@ Format: [{"title":"...","detail":"..."},...]`;
       const rows = await db.select().from(channelBranding).limit(1);
       if (rows.length === 0) {
         const [newRow] = await db.insert(channelBranding).values({
-          channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy
+          userId, channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy
         }).returning();
         return res.json(newRow);
       }
       const [updated] = await db.update(channelBranding)
         .set({ channelName, niche, tone, targetAudience, keywords, sampleTitles, uploadPrivacy })
-        .where(eq(channelBranding.id, rows[0].id))
+        .where(eq(channelBranding.userId, userId))
         .returning();
       res.json(updated);
     } catch (error) {
@@ -1004,7 +1107,7 @@ Format: [{"title":"...","detail":"..."},...]`;
 
   app.get("/api/platforms", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const connections = await db.select({
         id: platformConnections.id,
         platform: platformConnections.platform,
@@ -1020,7 +1123,7 @@ Format: [{"title":"...","detail":"..."},...]`;
 
   app.post("/api/platforms/connect", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const [user] = await db.select().from(users).where(eq(users.id, userId));
       const adminEmails = (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map(e => e.trim());
       const isOwner = user?.email ? adminEmails.includes(user.email.toLowerCase()) : false;
@@ -1073,7 +1176,7 @@ Format: [{"title":"...","detail":"..."},...]`;
 
   app.post("/api/platforms/disconnect", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user!.claims.sub;
       const { platform } = req.body;
       if (!platform) return res.status(400).json({ message: "Platform is required" });
 
@@ -1327,6 +1430,812 @@ Return ONLY the pitch message text, no subject line or metadata.`;
     } catch (error) {
       console.error("Auto-advance error:", error);
       res.status(500).json({ message: "Failed to auto-advance follow-ups" });
+    }
+  });
+
+  // Tools: upscale and watermark removal
+  const toolsUploadDir = path.resolve(process.cwd(), "tools_uploads");
+  const toolsBaseOutputDir = path.resolve(process.cwd(), "tools_output");
+
+  const toolsUpload = multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => {
+        if (!fs.existsSync(toolsUploadDir)) fs.mkdirSync(toolsUploadDir, { recursive: true });
+        cb(null, toolsUploadDir);
+      },
+      filename: (_req, file, cb) => {
+        cb(null, `${Date.now()}-${file.originalname}`);
+      },
+    }),
+    limits: { fileSize: 200 * 1024 * 1024 },
+  });
+
+  function getUserOutputDir(userId: string): string {
+    const sanitizedId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const dir = path.join(toolsBaseOutputDir, sanitizedId);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  function runFfmpeg(args: string[]): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const proc = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
+      let stderr = "";
+      proc.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
+      proc.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-300)}`));
+      });
+    });
+  }
+
+  interface ReplicatePrediction {
+    id: string;
+    status: string;
+    output: string | string[] | null;
+    error?: string;
+  }
+
+  async function replicateCreate(
+    token: string,
+    version: string,
+    input: Record<string, unknown>
+  ): Promise<ReplicatePrediction> {
+    const res = await fetch("https://api.replicate.com/v1/predictions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Token ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ version, input }),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Replicate create failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+    return res.json() as Promise<ReplicatePrediction>;
+  }
+
+  async function replicatePoll(token: string, id: string): Promise<string> {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const pollRes = await fetch(`https://api.replicate.com/v1/predictions/${id}`, {
+        headers: { "Authorization": `Token ${token}` },
+      });
+      if (!pollRes.ok) {
+        throw new Error(`Replicate poll failed (${pollRes.status})`);
+      }
+      const pollData = await pollRes.json() as ReplicatePrediction;
+      if (pollData.status === "succeeded") {
+        const out = Array.isArray(pollData.output) ? pollData.output[0] : pollData.output;
+        if (!out) throw new Error("Replicate returned empty output");
+        return out;
+      }
+      if (pollData.status === "failed" || pollData.status === "canceled") {
+        throw new Error(`Replicate prediction ${pollData.status}: ${pollData.error || ""}`);
+      }
+    }
+    throw new Error("Replicate prediction timed out");
+  }
+
+  app.post("/api/tools/upscale", isAuthenticated, toolsUpload.single("file"), async (req: any, res: Response) => {
+    if (!req.file) return res.status(400).json({ message: "No file provided" });
+
+    const rawUserId: string = req.user?.claims?.sub || "unknown";
+    const sanitizedUserId = rawUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const outputDir = getUserOutputDir(rawUserId);
+
+    const scaleArg = req.body.scale === "4" ? 4 : 2;
+    const inputPath = req.file.path;
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const isImage = /\.(jpg|jpeg|png|webp|bmp|tiff?)$/i.test(ext);
+    const isVideo = /\.(mp4|mov|avi|mkv|webm|flv|wmv)$/i.test(ext);
+    const outputFilename = `upscale-${Date.now()}${isVideo ? ".mp4" : ext || ".png"}`;
+    const outputPath = path.join(outputDir, outputFilename);
+
+    try {
+      if (isVideo) {
+        await runFfmpeg([
+          "-i", inputPath,
+          "-vf", `scale=iw*${scaleArg}:ih*${scaleArg}:flags=lanczos`,
+          "-c:v", "libx264",
+          "-crf", "18",
+          "-preset", "fast",
+          "-c:a", "copy",
+          "-y",
+          outputPath,
+        ]);
+      } else if (isImage) {
+        const replicateToken = process.env.REPLICATE_API_TOKEN;
+        if (replicateToken) {
+          const imageBuffer = await fsPromises.readFile(inputPath);
+          const base64 = imageBuffer.toString("base64");
+          const mimeType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+          const dataUri = `data:${mimeType};base64,${base64}`;
+
+          const prediction = await replicateCreate(
+            replicateToken,
+            "42fed1c4974146d4d2414e2be2c5277c7fcf05fcc3a73abf41610695738c1d7b",
+            { image: dataUri, scale: scaleArg }
+          );
+          const resultUrl = await replicatePoll(replicateToken, prediction.id);
+          const imgRes = await fetch(resultUrl);
+          if (!imgRes.ok) throw new Error(`Failed to download Replicate result (${imgRes.status})`);
+          const buf = Buffer.from(await imgRes.arrayBuffer());
+          await fsPromises.writeFile(outputPath, buf);
+        } else {
+          await runFfmpeg([
+            "-i", inputPath,
+            "-vf", `scale=iw*${scaleArg}:ih*${scaleArg}:flags=lanczos`,
+            "-y",
+            outputPath,
+          ]);
+        }
+      } else {
+        await fsPromises.unlink(inputPath).catch(() => {});
+        return res.status(400).json({ message: "Unsupported file type" });
+      }
+
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.json({ url: `/api/tools/result/${sanitizedUserId}/${outputFilename}`, filename: outputFilename });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Upscale failed";
+      console.error("[Tools/Upscale]", message);
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.status(500).json({ message });
+    }
+  });
+
+  app.post("/api/tools/remove-watermark", isAuthenticated, toolsUpload.single("file"), async (req: any, res: Response) => {
+    if (!req.file) return res.status(400).json({ message: "No file provided" });
+
+    const x = parseInt(req.body.x);
+    const y = parseInt(req.body.y);
+    const w = parseInt(req.body.width);
+    const h = parseInt(req.body.height);
+    if ([x, y, w, h].some(v => isNaN(v) || v < 0) || w === 0 || h === 0) {
+      await fsPromises.unlink(req.file.path).catch(() => {});
+      return res.status(400).json({ message: "Invalid watermark region coordinates" });
+    }
+
+    const rawUserId: string = req.user?.claims?.sub || "unknown";
+    const sanitizedUserId = rawUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const outputDir = getUserOutputDir(rawUserId);
+
+    const inputPath = req.file.path;
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const isImage = /\.(jpg|jpeg|png|webp|bmp|tiff?)$/i.test(ext);
+    const isVideo = /\.(mp4|mov|avi|mkv|webm|flv|wmv)$/i.test(ext);
+    const outputFilename = `wm-${Date.now()}${isVideo ? ".mp4" : ext || ".png"}`;
+    const outputPath = path.join(outputDir, outputFilename);
+
+    try {
+      if (isVideo) {
+        await runFfmpeg([
+          "-i", inputPath,
+          "-filter_complex", `[0:v]split=2[main][copy];[copy]crop=${w}:${h}:${x}:${y},gblur=sigma=20[blurred];[main][blurred]overlay=${x}:${y}`,
+          "-c:v", "libx264",
+          "-crf", "18",
+          "-preset", "fast",
+          "-c:a", "copy",
+          "-y",
+          outputPath,
+        ]);
+      } else if (isImage) {
+        const replicateToken = process.env.REPLICATE_API_TOKEN;
+        if (replicateToken) {
+          const imageBuffer = await fsPromises.readFile(inputPath);
+          const base64 = imageBuffer.toString("base64");
+          const mimeType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+          const dataUri = `data:${mimeType};base64,${base64}`;
+
+          const maskPath = path.join(toolsUploadDir, `mask-${Date.now()}.png`);
+          const imgInfoProc = spawn("ffprobe", [
+            "-v", "quiet",
+            "-print_format", "json",
+            "-show_streams",
+            inputPath,
+          ]);
+          let ffprobeOut = "";
+          imgInfoProc.stdout?.on("data", (d: Buffer) => { ffprobeOut += d.toString(); });
+          await new Promise<void>((resolve) => imgInfoProc.on("close", resolve));
+
+          let iw = 800;
+          let ih = 600;
+          try {
+            const parsed = JSON.parse(ffprobeOut) as { streams?: Array<{ codec_type: string; width?: number; height?: number }> };
+            const stream = parsed.streams?.find(s => s.codec_type === "video");
+            if (stream?.width && stream?.height) { iw = stream.width; ih = stream.height; }
+          } catch { /* use defaults */ }
+
+          await runFfmpeg([
+            "-f", "lavfi",
+            "-i", `color=black:size=${iw}x${ih}:rate=1`,
+            "-vf", `drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=white@1.0:t=fill`,
+            "-frames:v", "1",
+            "-y",
+            maskPath,
+          ]);
+          const maskBuffer = await fsPromises.readFile(maskPath);
+          const maskDataUri = `data:image/png;base64,${maskBuffer.toString("base64")}`;
+          await fsPromises.unlink(maskPath).catch(() => {});
+
+          const prediction = await replicateCreate(
+            replicateToken,
+            "e490d072a34a94a11e9711ed5a6ba621c3fab884eda1665d9d3a282d65a21180",
+            {
+              image: dataUri,
+              mask: maskDataUri,
+              prompt: "clean background, remove watermark, inpaint",
+            }
+          );
+          const resultUrl = await replicatePoll(replicateToken, prediction.id);
+          const imgRes = await fetch(resultUrl);
+          if (!imgRes.ok) throw new Error(`Failed to download Replicate result (${imgRes.status})`);
+          const buf = Buffer.from(await imgRes.arrayBuffer());
+          await fsPromises.writeFile(outputPath, buf);
+        } else {
+          await runFfmpeg([
+            "-i", inputPath,
+            "-vf", `delogo=x=${x}:y=${y}:w=${w}:h=${h}`,
+            "-y",
+            outputPath,
+          ]);
+        }
+      } else {
+        await fsPromises.unlink(inputPath).catch(() => {});
+        return res.status(400).json({ message: "Unsupported file type" });
+      }
+
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.json({ url: `/api/tools/result/${sanitizedUserId}/${outputFilename}`, filename: outputFilename });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Watermark removal failed";
+      console.error("[Tools/RemoveWatermark]", message);
+      await fsPromises.unlink(inputPath).catch(() => {});
+      res.status(500).json({ message });
+    }
+  });
+
+  app.get("/api/tools/result/:userId/:filename", isAuthenticated, async (req: any, res: Response) => {
+    const requestingUserId: string = req.user?.claims?.sub || "";
+    const routeUserId = req.params.userId;
+
+    if (!requestingUserId || requestingUserId.replace(/[^a-zA-Z0-9_-]/g, "_") !== routeUserId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    const safe = sanitizeFilename(req.params.filename);
+    if (!safe) return res.status(400).json({ message: "Invalid filename" });
+    const filePath = path.join(toolsBaseOutputDir, routeUserId, safe);
+    try {
+      await fsPromises.access(filePath);
+      res.sendFile(filePath);
+    } catch {
+      res.status(404).json({ message: "Result not found" });
+    }
+  });
+
+  // AI Hook Generator
+  app.post("/api/tools/hook-generator", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const { topic, platform = "YouTube Shorts", style = "curiosity" } = req.body;
+      if (!topic || typeof topic !== "string" || topic.trim().length < 3) {
+        return res.status(400).json({ message: "Please provide a topic (at least 3 characters)." });
+      }
+      const styleGuide: Record<string, string> = {
+        curiosity:    "curiosity-gap hooks that leave viewers needing to know what happens next",
+        controversy:  "bold, slightly controversial takes that spark debate",
+        challenge:    "challenge or dare formats that make viewers want to prove you wrong",
+        story:        "story-driven hooks that start mid-action or with a dramatic moment",
+        listicle:     "numbered list hooks ('5 things nobody tells you about...')",
+      };
+      const styleDesc = styleGuide[style] || styleGuide.curiosity;
+      const prompt = `You are a viral YouTube Shorts hook specialist. Generate 8 high-converting hooks for the following topic:
+
+Topic: "${topic.trim()}"
+Platform: ${platform}
+Style: ${styleDesc}
+
+Rules:
+- Each hook must be under 15 words
+- Start mid-action or with the most shocking/interesting part
+- NO "Hey guys", NO slow intros, NO "In this video"
+- Use pattern interrupts, numbers, or emotional triggers
+- Make the viewer physically unable to swipe away
+
+Return a JSON object with this exact shape:
+{
+  "hooks": [
+    { "text": "the hook text", "type": "why it works in 5 words" }
+  ]
+}`;
+
+      const completion = await openaiClient.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 600,
+      });
+      const raw = completion.choices[0]?.message?.content || "{}";
+      const parsed = JSON.parse(raw);
+      res.json({ hooks: parsed.hooks || [] });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Hook generation failed";
+      console.error("[Tools/HookGenerator]", message);
+      res.status(500).json({ message });
+    }
+  });
+
+  app.get("/api/admin/check", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      res.json({ isAdmin: user ? isAdminUser(user.email) : false });
+    } catch (error) {
+      res.json({ isAdmin: false });
+    }
+  });
+
+  function isAdminUser(email: string | null | undefined): boolean {
+    if (!email) return false;
+    const adminEmails = (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map(e => e.trim()).filter(Boolean);
+    return adminEmails.includes(email.toLowerCase());
+  }
+
+  async function generateUniqueTrackingCode(name: string): Promise<string> {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-").slice(0, 20);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const rand = Math.random().toString(36).slice(2, 8);
+      const code = `${slug}-${rand}`;
+      const [existing] = await db.select({ id: affiliateProducts.id }).from(affiliateProducts).where(eq(affiliateProducts.trackingCode, code));
+      if (!existing) return code;
+    }
+    return `${slug}-${Date.now().toString(36)}`;
+  }
+
+  app.get("/api/affiliate/products", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const products = await db.select().from(affiliateProducts).where(eq(affiliateProducts.userId, userId));
+      const productIds = products.map(p => p.id);
+      const clicks = productIds.length > 0
+        ? await db.select({
+            productId: affiliateClicks.productId,
+            count: sql<number>`cast(count(*) as int)`,
+          }).from(affiliateClicks).where(inArray(affiliateClicks.productId, productIds)).groupBy(affiliateClicks.productId)
+        : [];
+      const clickMap: Record<number, number> = {};
+      for (const c of clicks) clickMap[c.productId] = c.count;
+      const result = products.map(p => ({ ...p, clickCount: clickMap[p.id] || 0 }));
+      res.json(result);
+    } catch (error) {
+      console.error("Affiliate products error:", error);
+      res.status(500).json({ message: "Failed to fetch products" });
+    }
+  });
+
+  app.post("/api/affiliate/products", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const trackingCode = await generateUniqueTrackingCode(req.body.name || "product");
+      const urlStr: string = req.body.url || "";
+      try {
+        const u = new URL(urlStr);
+        if (!["http:", "https:"].includes(u.protocol)) throw new Error("Invalid protocol");
+      } catch {
+        return res.status(400).json({ message: "URL must start with http:// or https://" });
+      }
+      const parsed = insertAffiliateProductSchema.safeParse({ ...req.body, userId, trackingCode });
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid product data", errors: parsed.error.flatten() });
+      }
+      const [product] = await db.insert(affiliateProducts).values(parsed.data).returning();
+      res.json(product);
+    } catch (error) {
+      console.error("Create affiliate product error:", error);
+      res.status(500).json({ message: "Failed to create product" });
+    }
+  });
+
+  app.patch("/api/affiliate/products/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const productId = parseInt(req.params.id);
+      if (isNaN(productId)) return res.status(400).json({ message: "Invalid product ID" });
+      if (req.body.url) {
+        try {
+          const u = new URL(req.body.url);
+          if (!["http:", "https:"].includes(u.protocol)) throw new Error("Invalid protocol");
+        } catch {
+          return res.status(400).json({ message: "URL must start with http:// or https://" });
+        }
+      }
+      const updateSchema = insertAffiliateProductSchema.partial().omit({ userId: true, trackingCode: true });
+      const parsed = updateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid update data", errors: parsed.error.flatten() });
+      }
+      const [existing] = await db.select().from(affiliateProducts)
+        .where(eq(affiliateProducts.id, productId));
+      if (!existing) return res.status(404).json({ message: "Product not found" });
+      if (existing.userId !== userId) return res.status(403).json({ message: "Forbidden" });
+      const [updated] = await db.update(affiliateProducts)
+        .set(parsed.data)
+        .where(eq(affiliateProducts.id, productId))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Update affiliate product error:", error);
+      res.status(500).json({ message: "Failed to update product" });
+    }
+  });
+
+  app.delete("/api/affiliate/products/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const productId = parseInt(req.params.id);
+      if (isNaN(productId)) return res.status(400).json({ message: "Invalid product ID" });
+      const [existing] = await db.select().from(affiliateProducts)
+        .where(eq(affiliateProducts.id, productId));
+      if (!existing) return res.status(404).json({ message: "Product not found" });
+      if (existing.userId !== userId) return res.status(403).json({ message: "Forbidden" });
+      await db.delete(affiliateClicks).where(eq(affiliateClicks.productId, productId));
+      await db.delete(affiliateProducts).where(eq(affiliateProducts.id, productId));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete affiliate product error:", error);
+      res.status(500).json({ message: "Failed to delete product" });
+    }
+  });
+
+  app.post("/api/affiliate/generate-content", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.claims.sub;
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user || !isAdminUser(user.email)) {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const productId = parseInt(req.body.productId);
+      if (!req.body.productId || isNaN(productId)) return res.status(400).json({ message: "Valid product ID required" });
+      const [product] = await db.select().from(affiliateProducts).where(eq(affiliateProducts.id, productId));
+      if (product && product.userId !== userId) return res.status(403).json({ message: "Forbidden" });
+      if (!product) return res.status(404).json({ message: "Product not found" });
+
+      const prompt = `You are an expert affiliate marketing copywriter. Generate daily promotional content for this affiliate product:
+
+Product Name: ${product.name}
+Platform: ${product.platform}
+Commission: ${product.commission || "Not specified"}
+Description: ${product.description || "Not specified"}
+
+Generate three pieces of promotional content:
+1. A short-form hook (1-2 punchy sentences, designed to grab attention instantly on social media)
+2. A YouTube Shorts script (under 60 seconds when read aloud, engaging, calls to action, mention the product naturally)
+3. A social media caption (with relevant hashtags, emojis ok, suitable for Instagram/TikTok/Twitter)
+
+Respond in this exact JSON format:
+{
+  "hook": "Your attention-grabbing hook here",
+  "script": "Your full YouTube Shorts script here",
+  "caption": "Your social media caption with hashtags here"
+}`;
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+      });
+      const content = response.choices[0]?.message?.content || "{}";
+      const result = JSON.parse(content);
+      res.json({
+        hook: result.hook || "",
+        script: result.script || "",
+        caption: result.caption || "",
+        productId: product.id,
+        productName: product.name,
+      });
+    } catch (error) {
+      console.error("Generate affiliate content error:", error);
+      res.status(500).json({ message: "Failed to generate content" });
+    }
+  });
+
+  app.get("/r/:code", async (req: Request, res: Response) => {
+    try {
+      const { code } = req.params;
+      const [product] = await db.select().from(affiliateProducts).where(eq(affiliateProducts.trackingCode, code));
+      if (!product || !product.isActive) {
+        return res.status(404).send("Link not found");
+      }
+      await db.insert(affiliateClicks).values({ productId: product.id });
+      res.redirect(302, product.url);
+    } catch (error) {
+      console.error("Redirect error:", error);
+      res.status(500).send("Server error");
+    }
+  });
+
+  app.post("/api/affiliate/email-capture", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const validationSchema = insertAffiliateEmailCaptureSchema.extend({
+        name: insertAffiliateEmailCaptureSchema.shape.name.min(1, "Name is required"),
+        email: insertAffiliateEmailCaptureSchema.shape.email.email("Valid email is required"),
+      });
+      const parsed = validationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Valid name and email are required" });
+      }
+      const [capture] = await db.insert(affiliateEmailCaptures).values(parsed.data).returning();
+      console.log(`[Affiliate] Email captured (id: ${capture.id})`);
+      res.json({ success: true, id: capture.id });
+    } catch (error) {
+      console.error("Affiliate email capture error:", error);
+      res.status(500).json({ message: "Failed to save email" });
+    }
+  });
+
+  app.post("/api/growth/audience-finder", isAuthenticated, async (req: Request, res) => {
+    const { topic } = req.body;
+    if (!topic) return res.status(400).json({ message: "Topic is required" });
+
+    try {
+      const userId = req.user!.claims.sub;
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
+      const branding = brandingRows[0];
+
+      const brandingParts: string[] = [];
+      if (branding) {
+        if (branding.channelName) brandingParts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) brandingParts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) brandingParts.push(`Tone: ${branding.tone}`);
+        if (branding.targetAudience) brandingParts.push(`Target audience: ${branding.targetAudience}`);
+        if (branding.keywords) brandingParts.push(`Keywords: ${branding.keywords}`);
+      }
+      const brandingContext = brandingParts.length > 0
+        ? `\n\nChannel context:\n${brandingParts.join("\n")}`
+        : "";
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are an expert audience research strategist for social media creators. Always respond with valid JSON matching the exact schema provided. Do not include any text outside the JSON object.`,
+          },
+          {
+            role: "user",
+            content: `Find the exact audience for this video/content topic: "${topic}"${brandingContext}
+
+Return a JSON object with:
+{
+  "demographics": { "ageRange": "e.g. 18-28", "gender": "e.g. 60% male, 40% female", "location": "top regions" },
+  "interests": ["list", "of", "6", "specific", "interests"],
+  "platforms": [
+    { "name": "YouTube", "strategy": "one sentence strategy" },
+    { "name": "TikTok", "strategy": "one sentence strategy" },
+    { "name": "Instagram", "strategy": "one sentence strategy" }
+  ],
+  "communities": ["subreddit or Facebook group examples, 4 items"],
+  "searchTerms": ["high-volume", "search", "terms", "they", "use", "6 items"]
+}`,
+          },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 600,
+      });
+
+      const result = JSON.parse(response.choices[0]?.message?.content || "{}");
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      console.error("Audience finder error:", error);
+      res.status(500).json({ message: "Failed to analyze audience" });
+    }
+  });
+
+  app.post("/api/growth/engagement-toolkit", isAuthenticated, async (req: Request, res) => {
+    const { title, description } = req.body;
+    if (!title) return res.status(400).json({ message: "Title is required" });
+
+    try {
+      const userId = req.user!.claims.sub;
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
+      const branding = brandingRows[0];
+
+      const brandingParts: string[] = [];
+      if (branding) {
+        if (branding.channelName) brandingParts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) brandingParts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) brandingParts.push(`Tone: ${branding.tone}`);
+      }
+      const brandingContext = brandingParts.length > 0
+        ? `\n\nChannel context:\n${brandingParts.join("\n")}`
+        : "";
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a cross-platform social media strategist specializing in short-form video. Always respond with valid JSON matching the exact schema provided. Do not include any text outside the JSON object. Always return exactly 4 platforms in the order: YouTube Shorts, TikTok, Instagram Reels, Facebook.`,
+          },
+          {
+            role: "user",
+            content: `Generate platform-specific captions and hashtags for this content:
+Title: "${title}"
+${description ? `Description: "${description}"` : ""}${brandingContext}
+
+Return a JSON object with exactly 4 platforms in this order: YouTube Shorts, TikTok, Instagram Reels, Facebook:
+{
+  "platforms": [
+    {
+      "platform": "YouTube Shorts",
+      "caption": "Full SEO-optimized description under 500 chars",
+      "hashtags": { "mega": ["#shorts","#viral"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 7pm-9pm EST",
+      "cta": "specific call to action"
+    },
+    {
+      "platform": "TikTok",
+      "caption": "Casual engaging caption under 300 chars",
+      "hashtags": { "mega": ["#fyp","#foryou"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 6pm-8pm EST",
+      "cta": "specific call to action"
+    },
+    {
+      "platform": "Instagram Reels",
+      "caption": "Engaging Reels caption under 300 chars",
+      "hashtags": { "mega": ["#reels","#explore"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 11am-1pm EST",
+      "cta": "specific call to action"
+    },
+    {
+      "platform": "Facebook",
+      "caption": "Engaging Facebook Reels/video caption under 400 chars",
+      "hashtags": { "mega": ["#video","#trending"], "niche": ["#niche1"], "micro": ["#micro1"] },
+      "bestTime": "e.g. 1pm-4pm EST",
+      "cta": "specific call to action"
+    }
+  ]
+}`,
+          },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 800,
+      });
+
+      const result = JSON.parse(response.choices[0]?.message?.content || "{}");
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      console.error("Engagement toolkit error:", error);
+      res.status(500).json({ message: "Failed to generate engagement content" });
+    }
+  });
+
+  // ── Referral System ────────────────────────────────────────────────────────
+
+  // GET /api/referral/my-code — returns or generates the user's referral code + stats
+  app.get("/api/referral/my-code", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId: string = req.user?.claims?.sub || "";
+      const [user] = await db.select().from(users).where(eq(users.id, userId));
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      let code = user.referralCode;
+      if (!code) {
+        code = require("crypto").randomBytes(6).toString("hex");
+        await db.update(users).set({ referralCode: code }).where(eq(users.id, userId));
+      }
+
+      const appUrl = process.env.APP_URL || `${req.protocol}://${req.hostname}`;
+      const referralLink = `${appUrl}/?ref=${code}`;
+
+      const allReferrals = await db.select().from(referrals).where(eq(referrals.referrerId, userId));
+      const totalReferrals = allReferrals.length;
+      const convertedReferrals = allReferrals.filter(r => r.converted).length;
+
+      res.json({ referralCode: code, referralLink, totalReferrals, convertedReferrals });
+    } catch (err) {
+      console.error("[Referral/MyCode]", err);
+      res.status(500).json({ message: "Failed to fetch referral data" });
+    }
+  });
+
+  // POST /api/referral/track — record that current user was referred by a code
+  app.post("/api/referral/track", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const referredId: string = req.user?.claims?.sub || "";
+      const { referralCode } = req.body;
+      if (!referralCode || typeof referralCode !== "string") {
+        return res.status(400).json({ message: "Missing referralCode" });
+      }
+
+      // Find referrer by code
+      const [referrer] = await db.select().from(users).where(eq(users.referralCode, referralCode));
+      if (!referrer) return res.status(404).json({ message: "Referral code not found" });
+      if (referrer.id === referredId) return res.status(400).json({ message: "Cannot refer yourself" });
+
+      // Upsert referral row (referredId is unique — one referral per user)
+      await db.insert(referrals).values({
+        referrerId: referrer.id,
+        referredId,
+        referralCode,
+      }).onConflictDoNothing();
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error("[Referral/Track]", err);
+      res.status(500).json({ message: "Failed to track referral" });
+    }
+  });
+
+  app.post("/api/growth/coach", isAuthenticated, async (req: Request, res) => {
+    try {
+      const userId = req.user!.claims.sub;
+      const brandingRows = await db.select().from(channelBranding).where(eq(channelBranding.userId, userId));
+      const branding = brandingRows[0];
+
+      const brandingParts: string[] = [];
+      if (branding) {
+        if (branding.channelName) brandingParts.push(`Channel: "${branding.channelName}"`);
+        if (branding.niche) brandingParts.push(`Niche: ${branding.niche}`);
+        if (branding.tone) brandingParts.push(`Tone: ${branding.tone}`);
+        if (branding.targetAudience) brandingParts.push(`Target audience: ${branding.targetAudience}`);
+        if (branding.keywords) brandingParts.push(`Keywords: ${branding.keywords}`);
+      }
+      const creatorProfile = brandingParts.length > 0
+        ? brandingParts.join(", ")
+        : "General YouTube Shorts creator";
+
+      const response = await openaiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are an elite YouTube Shorts growth coach. Give hyper-specific, actionable growth advice tailored to the creator's niche and channel type. Always respond with valid JSON matching the exact schema provided. Do not include any text outside the JSON object. Always return exactly 5 action items with impact values of either "high" or "medium".`,
+          },
+          {
+            role: "user",
+            content: `Creator profile: ${creatorProfile}
+
+Return a JSON object with exactly 5 prioritized action items covering hook optimization, posting frequency, hashtag strategy, thumbnail/title CTR, audience retention, and community engagement:
+{
+  "actions": [
+    {
+      "title": "Short, punchy action title",
+      "detail": "Specific, concrete 1-2 sentence instruction with numbers/metrics where possible",
+      "impact": "high",
+      "timeframe": "e.g. Today, This week, 30 days"
+    }
+  ]
+}`,
+          },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 700,
+      });
+
+      const result = JSON.parse(response.choices[0]?.message?.content || "{}");
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      console.error("Growth coach error:", error);
+      res.status(500).json({ message: "Failed to generate growth plan" });
     }
   });
 

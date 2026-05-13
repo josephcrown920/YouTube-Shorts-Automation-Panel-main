@@ -29,9 +29,11 @@ const pickHead  = (h) => h;
 const pickOther = (h, o) => o;
 const keepBoth  = (h, o) => [...h, ...o];
 
-function fix(filepath, resolver) {
+function fix(filepath, resolver, postProcess) {
+  if (!fs.existsSync(filepath)) return;
   const raw = fs.readFileSync(filepath, 'utf8');
-  const resolved = resolveConflicts(raw, resolver);
+  let resolved = resolveConflicts(raw, resolver);
+  if (postProcess) resolved = postProcess(resolved);
   fs.writeFileSync(filepath, resolved, 'utf8');
   const still = resolved.includes('<<<<<<<') || resolved.includes('>>>>>>>');
   console.log((still ? 'WARN ' : 'OK   ') + filepath.replace(process.cwd() + '/', ''));
@@ -65,8 +67,7 @@ fix('shared/schema.ts', (head, other) => {
 });
 
 let conflictCount = 0;
-const routesRaw = fs.readFileSync('server/routes.ts', 'utf8');
-const routesResolved = resolveConflicts(routesRaw, (head, other) => {
+fix('server/routes.ts', (head, other) => {
   conflictCount++;
   const h = head.join('\n'), o = other.join('\n');
 
@@ -95,8 +96,12 @@ const routesResolved = resolveConflicts(routesRaw, (head, other) => {
     return [...head, '    }', '  });', '', ...other];
   }
   return keepBoth(head, other);
+}, (resolved) => {
+  // Remove the orphaned Google-route fragment that appears after conflict #1 resolution
+  return resolved.replace(
+    /(\s*\}\);\n)\s*\}\n\s*res\.setHeader\("Content-Type", "text\/html"\);\n\s*res\.send\(verificationContent\);\n\s*\}\);\n(\n\s*\/\/ OAuth info)/,
+    '$1$2'
+  );
 });
-fs.writeFileSync('server/routes.ts', routesResolved, 'utf8');
-console.log((routesResolved.includes('<<<<<<<') ? 'WARN ' : 'OK   ') + 'server/routes.ts (' + conflictCount + ' conflicts)');
 
-console.log('\nAll done!');
+console.log('\nAll done! (routes.ts: ' + conflictCount + ' conflicts resolved)');

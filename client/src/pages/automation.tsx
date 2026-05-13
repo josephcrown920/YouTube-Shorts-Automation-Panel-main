@@ -135,7 +135,7 @@ export default function AutomationPage() {
             data-testid="button-toggle-upload"
           >
             <Upload className="w-4 h-4" />
-            {showUpload ? "Hide Upload" : "Add Videos"}
+            {showUpload ? "Hide Upload" : "Add Files"}
           </Button>
           <div className="relative group">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -251,7 +251,7 @@ export default function AutomationPage() {
           <CardHeader className="border-b border-border px-6 py-4">
             <CardTitle className="text-sm uppercase tracking-widest text-primary flex items-center gap-2">
               <Upload className="w-4 h-4" />
-              Pending Queue ({queue.length} videos)
+              Pending Queue ({queue.length} files)
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
@@ -297,7 +297,7 @@ export default function AutomationPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/50">
-                  <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Video Content</th>
+                  <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Media Content</th>
                   <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Status</th>
                   <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Views</th>
                   <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Platform ID</th>

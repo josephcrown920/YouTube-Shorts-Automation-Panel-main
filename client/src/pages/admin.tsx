@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Users, DollarSign, Crown, UserCheck, Loader2, Layers, CheckCircle2, Send, Clock, RefreshCw, Trash2, Copy, Plus, Zap, Settings2, ChevronDown, ChevronUp, Globe, Share2, TrendingUp, Pencil } from "lucide-react";
+import { Users, DollarSign, Crown, UserCheck, Loader2, Layers, CheckCircle2, Send, Clock, RefreshCw, Trash2, Copy, Plus, Zap, Settings2, ChevronDown, ChevronUp, Globe, Share2, TrendingUp, Pencil, Webhook } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 
@@ -887,6 +887,52 @@ export default function AdminPage() {
                         disabled={!oauthInfo}
                         onClick={() => oauthInfo && copyToClipboard(oauthInfo[key], label)}
                         data-testid={`button-copy-${key}`}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Webhook className="w-4 h-4 text-muted-foreground" />
+                  <CardTitle className="text-base">Payment Webhook URLs</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Register these URLs in your Flutterwave and Paystack dashboards so payment confirmations are delivered automatically. Without this, you'll only receive manual crypto/bank alerts via Telegram.
+                </p>
+                <div className="space-y-3">
+                  {[
+                    {
+                      label: "Flutterwave Webhook URL",
+                      sublabel: "Settings → Webhooks → Add URL",
+                      url: oauthInfo ? `${oauthInfo.homepageUrl}/api/payment/flutterwave/webhook` : "Loading...",
+                    },
+                    {
+                      label: "Paystack Webhook URL",
+                      sublabel: "Settings → API Keys & Webhooks",
+                      url: oauthInfo ? `${oauthInfo.homepageUrl}/api/payment/paystack/webhook` : "Loading...",
+                    },
+                  ].map(({ label, sublabel, url }) => (
+                    <div key={label} className="flex items-center gap-2 p-2 rounded-md bg-secondary/30">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium mb-0.5">{label}</p>
+                        <p className="text-xs text-muted-foreground mb-1">{sublabel}</p>
+                        <p className="text-sm font-mono truncate" data-testid={`text-webhook-${label.toLowerCase().replace(/\s+/g, "-")}`}>{url}</p>
+                      </div>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="shrink-0"
+                        disabled={!oauthInfo}
+                        onClick={() => oauthInfo && copyToClipboard(url, label)}
+                        data-testid={`button-copy-webhook-${label.toLowerCase().replace(/\s+/g, "-")}`}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </Button>

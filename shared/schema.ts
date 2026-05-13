@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, index, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, index, varchar, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -37,6 +37,7 @@ export const schedulerSettings = pgTable("scheduler_settings", {
 
 export const channelBranding = pgTable("channel_branding", {
   id: serial("id").primaryKey(),
+  userId: text("user_id").notNull().default(""),
   channelName: text("channel_name").default(""),
   niche: text("niche").default(""),
   tone: text("tone").default("energetic"),
@@ -44,7 +45,10 @@ export const channelBranding = pgTable("channel_branding", {
   keywords: text("keywords").default(""),
   sampleTitles: text("sample_titles").default(""),
   uploadPrivacy: text("upload_privacy").default("private"),
-});
+}, (table) => [
+  index("idx_channel_branding_user_id").on(table.userId),
+  unique("uq_channel_branding_user_id").on(table.userId),
+]);
 
 export const platformConnections = pgTable("platform_connections", {
   id: serial("id").primaryKey(),
@@ -152,6 +156,66 @@ export type InsertPitchSchedulerSettings = z.infer<typeof insertPitchSchedulerSe
 export const insertPitchHistorySchema = createInsertSchema(pitchHistory).omit({ id: true, createdAt: true });
 export type PitchHistory = typeof pitchHistory.$inferSelect;
 export type InsertPitchHistory = z.infer<typeof insertPitchHistorySchema>;
+export const affiliateEmailCaptures = pgTable("affiliate_email_captures", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  capturedAt: timestamp("captured_at").defaultNow(),
+});
+
+export const insertAffiliateEmailCaptureSchema = createInsertSchema(affiliateEmailCaptures).omit({ id: true, capturedAt: true });
+export type AffiliateEmailCapture = typeof affiliateEmailCaptures.$inferSelect;
+export type InsertAffiliateEmailCapture = z.infer<typeof insertAffiliateEmailCaptureSchema>;
+
+export const affiliateProducts = pgTable("affiliate_products", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  trackingCode: text("tracking_code").notNull().unique(),
+  platform: text("platform").notNull().default("custom"),
+  commission: text("commission").default(""),
+  description: text("description").default(""),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const affiliateClicks = pgTable("affiliate_clicks", {
+  id: serial("id").primaryKey(),
+  productId: integer("product_id").notNull(),
+  clickedAt: timestamp("clicked_at").defaultNow(),
+});
+
+export const insertAffiliateProductSchema = createInsertSchema(affiliateProducts).omit({ id: true, createdAt: true });
+export type AffiliateProduct = typeof affiliateProducts.$inferSelect;
+export type InsertAffiliateProduct = z.infer<typeof insertAffiliateProductSchema>;
+
+export const insertAffiliateClickSchema = createInsertSchema(affiliateClicks).omit({ id: true, clickedAt: true });
+export type AffiliateClick = typeof affiliateClicks.$inferSelect;
+export type InsertAffiliateClick = z.infer<typeof insertAffiliateClickSchema>;
+
+export const conversations = pgTable("conversations", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversation_id").notNull(),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertConversationSchema = createInsertSchema(conversations).omit({ id: true });
+export type Conversation = typeof conversations.$inferSelect;
+export type InsertConversation = z.infer<typeof insertConversationSchema>;
+
+export const insertMessageSchema = createInsertSchema(messages).omit({ id: true });
+export type Message = typeof messages.$inferSelect;
+export type InsertMessage = z.infer<typeof insertMessageSchema>;
 
 export const insertShortSchema = createInsertSchema(shorts).omit({ id: true });
 export const insertVideoVaultSchema = createInsertSchema(videoVault).omit({ id: true });

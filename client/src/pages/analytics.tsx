@@ -34,6 +34,24 @@ const GROWTH_LEVERS = [
     description: "Channels with active debates get pushed harder by the algorithm.",
     problem: "Zero comments makes the channel look 'dead' to the AI.",
     fix: "End with a debate question: 'Who won?' or 'Is this fire?'"
+  },
+  {
+    id: "series",
+    label: "Series Format",
+    impact: 12,
+    color: "bg-purple-500",
+    description: "After 10 episodes YouTube auto-recommends to past viewers, compounding growth.",
+    problem: "One-off clips with no numbering or recurring theme.",
+    fix: "Number every video. 'Day X', 'Part X', or episode arcs build loyal return viewers."
+  },
+  {
+    id: "thumbnail",
+    label: "Thumbnail + Title Match",
+    impact: 5,
+    color: "bg-blue-500",
+    description: "Click-through rate feeds the algorithm before a single second of watch time.",
+    problem: "Generic or misleading thumbnails that don't match the title energy.",
+    fix: "Use a single shocking facial expression or text overlay that matches the title word-for-word."
   }
 ];
 
