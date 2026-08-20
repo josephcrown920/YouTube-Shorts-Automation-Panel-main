@@ -20,6 +20,9 @@ const getOidcConfig = memoize(
 
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
+  const supportsCrossSiteEmbed = Boolean(
+    process.env.AURORA_EMBED_ALLOWED_ORIGINS?.trim(),
+  );
   const pgStore = connectPg(session);
   const sessionStore = new pgStore({
     conString: process.env.DATABASE_URL,
@@ -35,6 +38,7 @@ export function getSession() {
     cookie: {
       httpOnly: true,
       secure: true,
+      sameSite: supportsCrossSiteEmbed ? "none" : "lax",
       maxAge: sessionTtl,
     },
   });
