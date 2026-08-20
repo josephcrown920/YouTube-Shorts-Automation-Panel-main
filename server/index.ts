@@ -1,10 +1,13 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
+import { embedFrameHeaders } from "./embedFrameHeaders";
 import { createServer } from "http";
 
 const app = express();
 const httpServer = createServer(app);
+
+app.use(embedFrameHeaders);
 
 declare module "http" {
   interface IncomingMessage {
