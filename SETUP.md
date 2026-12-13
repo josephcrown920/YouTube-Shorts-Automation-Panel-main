@@ -27,7 +27,7 @@ Optional:
 
 ## Install and build
 
-Use Node.js 20+, Python 3.11+, and FFmpeg (the Replit Nix configuration already includes FFmpeg).
+Use Node.js 20+, Python 3.11+, and FFmpeg.
 
 ```bash
 npm ci
@@ -72,7 +72,7 @@ python -u automation/youtube_automation.py
 python -u automation/scheduler.py daemon
 ```
 
-The app's scheduler status endpoint is `GET /api/scheduler/status`; worker status and recent logs are available at `GET /api/automation/status`.
+The scheduler status endpoint is `GET /api/scheduler/status`; worker status and recent logs are available at `GET /api/automation/status`.
 
 ## Security
 
