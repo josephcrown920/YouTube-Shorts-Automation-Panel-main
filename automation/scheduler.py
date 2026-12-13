@@ -138,7 +138,7 @@ def mark_video_queued(video_id):
     finally:
         conn.close()
 
-def scheduler_is_due(settings):
+def scheduler_is_due(settings, force=False):
     """Enforce daily cap and interval using successful upload timestamps only."""
     conn = get_db_connection()
     try:
@@ -153,7 +153,7 @@ def scheduler_is_due(settings):
         if int(queued_count or 0) > 0:
             print("A Short is already queued and awaiting upload confirmation", flush=True)
             return False
-        if local_now().hour < int(settings.get("post_time_hour", 12)):
+        if not force and local_now().hour < int(settings.get("post_time_hour", 12)):
             print("Waiting for the configured daily start hour", flush=True)
             return False
         if int(count_today or 0) >= int(settings["posts_per_day"]):
@@ -163,7 +163,7 @@ def scheduler_is_due(settings):
         current_time = local_now()
         if last_upload and last_upload.tzinfo is None:
             current_time = current_time.replace(tzinfo=None)
-        if last_upload and current_time < last_upload + timedelta(minutes=interval):
+        if not force and last_upload and current_time < last_upload + timedelta(minutes=interval):
             print("Waiting for the next scheduled interval", flush=True)
             return False
         return True
@@ -194,7 +194,7 @@ def reset_cooldowns():
         print(f"Reset {updated} videos from cooldown")
     return updated
 
-def run_scheduled_posts():
+def run_scheduled_posts(force=False):
     """Run the scheduled posting process"""
     print("=" * 60)
     print("OTM Records - Scheduled Video Poster")
@@ -211,7 +211,7 @@ def run_scheduled_posts():
     
     print(f"Settings: {settings['posts_per_day']} posts/day, {settings['cooldown_days']} day cooldown")
     
-    if not scheduler_is_due(settings):
+    if not scheduler_is_due(settings, force=force):
         return
     videos = get_videos_to_post(1, settings["cooldown_days"])
     
@@ -268,7 +268,7 @@ if __name__ == "__main__":
         elif sys.argv[1] == "scan":
             scan_vault_videos()
         elif sys.argv[1] == "post":
-            run_scheduled_posts()
+            run_scheduled_posts(force=True)
         elif sys.argv[1] == "daemon":
             run_scheduler_daemon()
     else:
