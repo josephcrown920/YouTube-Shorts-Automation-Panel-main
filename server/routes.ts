@@ -15,6 +15,7 @@ import { spawn, ChildProcess } from "child_process";
 let automationProcess: ChildProcess | null = null;
 let automationStatus: "stopped" | "running" | "error" = "stopped";
 let automationLogs: string[] = [];
+let automationStopRequested = false;
 let schedulerProcess: ChildProcess | null = null;
 let schedulerStatus: "stopped" | "running" | "error" = "stopped";
 
@@ -24,6 +25,7 @@ function youtubeTokenPath() {
 
 function startAutomationWorker() {
   if (automationProcess && !automationProcess.killed) return;
+  automationStopRequested = false;
   automationLogs.push("Starting YouTube upload worker...");
   const child = spawn("python3", ["-u", "automation/youtube_automation.py"], {
     cwd: process.cwd(),
@@ -40,9 +42,11 @@ function startAutomationWorker() {
   });
   child.on("close", code => {
     if (automationProcess === child) automationProcess = null;
-    automationStatus = code === 0 ? "stopped" : "error";
+    const wasStopped = automationStopRequested;
+    automationStopRequested = false;
+    automationStatus = wasStopped || code === 0 ? "stopped" : "error";
     automationLogs.push("Upload worker exited with code " + code);
-    if (schedulerStatus === "running" && fs.existsSync(youtubeTokenPath())) {
+    if (!wasStopped && schedulerStatus === "running" && fs.existsSync(youtubeTokenPath())) {
       setTimeout(() => {
         if (schedulerStatus === "running" && !automationProcess) startAutomationWorker();
       }, 5000);
@@ -311,6 +315,7 @@ Respond in this exact JSON format:
     try {
       stopSchedulerDaemon();
       await db.update(schedulerSettings).set({ isEnabled: false });
+      automationStopRequested = true;
       if (automationProcess && !automationProcess.killed) automationProcess.kill("SIGTERM");
       automationStatus = "stopped";
       automationLogs.push("Automation and scheduler stopped by user");
@@ -819,6 +824,7 @@ Format: [{"title":"...","detail":"..."},...]`;
     if (fs.existsSync(tokenPath)) fs.unlinkSync(tokenPath);
     stopSchedulerDaemon();
     await db.update(schedulerSettings).set({ isEnabled: false });
+    automationStopRequested = true;
     if (automationProcess && !automationProcess.killed) automationProcess.kill("SIGTERM");
     res.json({ success: true, message: "YouTube account disconnected and workers stopped" });
   });
