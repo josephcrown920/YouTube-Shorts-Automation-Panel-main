@@ -87,7 +87,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           stdio: ["ignore", "pipe", "pipe"],
         });
         automationStatus = "running";
-        automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean)));
+        automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean)));
         automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
         automationProcess.on("close", code => {
           automationStatus = code === 0 ? "stopped" : "error";
@@ -113,25 +113,37 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.get("/api/shorts", async (_req, res) => {
     try {
-      let records = await storage.getShorts();
-      if (records.length === 0) {
-        for (const item of getShortsData()) {
-          if (!item.youtube_id) continue;
-          const [existing] = await db.select().from(shorts).where(eq(shorts.youtubeId, item.youtube_id)).limit(1);
-          if (!existing) {
-            await storage.createShort({
-              filename: item.filename,
-              youtubeId: item.youtube_id,
-              title: item.title || "Untitled",
-              views: item.views || 0,
-              uploadTime: item.upload_time ? new Date(item.upload_time) : new Date(),
-              status: "uploaded",
-            });
-          }
+      const csvRecords = getShortsData();
+      for (const item of csvRecords) {
+        if (!item.youtube_id) continue;
+        const [existing] = await db.select().from(shorts).where(eq(shorts.youtubeId, item.youtube_id)).limit(1);
+        if (existing) {
+          await db.update(shorts).set({
+            title: item.title || existing.title,
+            views: item.views || 0,
+            status: "uploaded",
+          }).where(eq(shorts.id, existing.id));
+        } else {
+          await storage.createShort({
+            filename: item.filename,
+            youtubeId: item.youtube_id,
+            title: item.title || "Untitled",
+            views: item.views || 0,
+            uploadTime: item.upload_time ? new Date(item.upload_time) : new Date(),
+            status: "uploaded",
+          });
         }
-        records = await storage.getShorts();
       }
-      res.json(records);
+      const records = await storage.getShorts();
+      const metricsById = new Map(csvRecords.map(item => [item.youtube_id, item]));
+      res.json(records.map(record => {
+        const metrics = metricsById.get(record.youtubeId || "");
+        return {
+          ...record,
+          likes: metrics?.likes ?? 0,
+          comments: metrics?.comments ?? 0,
+        };
+      }));
     } catch (error) {
       console.error("Failed to load Shorts history:", error);
       res.status(500).json({ message: "Failed to load Shorts history" });
