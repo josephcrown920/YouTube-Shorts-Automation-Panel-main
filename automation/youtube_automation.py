@@ -337,6 +337,30 @@ def upload_video(filepath, youtube_client):
         return None, None
 
 
+def release_vault_queue(filename, duplicate=False):
+    """Release a queued vault item after a failed attempt, or cool down a duplicate."""
+    try:
+        import psycopg2
+        db_url = os.getenv("DATABASE_URL")
+        if not db_url:
+            return
+        conn = psycopg2.connect(db_url)
+        with conn, conn.cursor() as cur:
+            if duplicate:
+                cur.execute(
+                    "UPDATE video_vault SET last_posted_at = NOW(), status = 'cooldown' WHERE filename = %s AND status = 'queued'",
+                    (Path(filename).name,)
+                )
+            else:
+                cur.execute(
+                    "UPDATE video_vault SET status = 'ready' WHERE filename = %s AND status = 'queued'",
+                    (Path(filename).name,)
+                )
+        conn.close()
+    except Exception as error:
+        print(f"Could not update vault queue state for {filename}: {error}", flush=True)
+
+
 # --- WATCHDOG EVENT HANDLER ---
 class NewVideoHandler(FileSystemEventHandler):
     """Watch for new video files and process them"""
@@ -385,24 +409,29 @@ class NewVideoHandler(FileSystemEventHandler):
                 last_upload = pd.to_datetime(matching.iloc[-1]["upload_time"], errors="coerce")
                 if pd.notna(last_upload) and (datetime.now() - last_upload).days < 14:
                     print(f"Skipping duplicate content uploaded within 14 days: {filepath}", flush=True)
+                    release_vault_queue(filepath, duplicate=True)
                     return
             elif any(df["filename"].fillna("") == os.path.basename(filepath)):
                 row = df[df["filename"] == os.path.basename(filepath)].iloc[-1]
                 last_upload = pd.to_datetime(row["upload_time"], errors="coerce")
                 if pd.notna(last_upload) and (datetime.now() - last_upload).days < 14:
                     print(f"Skipping recently uploaded filename: {filepath}", flush=True)
+                    release_vault_queue(filepath, duplicate=True)
                     return
 
             processed_path = process_video(filepath)
             if not processed_path:
+                release_vault_queue(filepath)
                 return
-            
+
             if not self.youtube_client:
-                print(f"Video processed but skipping upload - YouTube not connected", flush=True)
+                print("Video processed but skipping upload - YouTube not connected", flush=True)
+                release_vault_queue(filepath)
                 return
-            
+
             youtube_id, title = upload_video(processed_path, self.youtube_client)
             if not youtube_id:
+                release_vault_queue(filepath)
                 return
             
             new_row = {
