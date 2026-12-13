@@ -5,7 +5,7 @@ import { getShortsData } from "./shorts";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerStripeRoutes } from "./stripe";
 import { db } from "./db";
-import { users, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
+import { users, shorts, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
@@ -817,11 +817,11 @@ Format: [{"title":"...","detail":"..."},...]`;
   });
 
   app.post("/api/youtube/disconnect", (_req, res) => {
-    const tokenPath = path.resolve(process.cwd(), "automation/token.json");
-    if (fs.existsSync(tokenPath)) {
-      fs.unlinkSync(tokenPath);
-    }
-    res.json({ success: true, message: "YouTube account disconnected" });
+    const tokenPath = youtubeTokenPath();
+    if (fs.existsSync(tokenPath)) fs.unlinkSync(tokenPath);
+    stopSchedulerDaemon();
+    if (automationProcess && !automationProcess.killed) automationProcess.kill("SIGTERM");
+    res.json({ success: true, message: "YouTube account disconnected and workers stopped" });
   });
 
   // YouTube Analytics - fetch from database
