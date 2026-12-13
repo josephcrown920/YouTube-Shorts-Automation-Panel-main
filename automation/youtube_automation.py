@@ -527,14 +527,6 @@ def run_automation():
                                         "UPDATE shorts SET views = %s WHERE youtube_id = %s",
                                         (v, yid)
                                     )
-                                    cur.execute(
-                                        "UPDATE shorts SET views = %s WHERE youtube_id = %s",
-                                        (v, yid)
-                                    )
-                                    cur.execute(
-                                        "UPDATE shorts SET views = %s WHERE youtube_id = %s",
-                                        (v, yid)
-                                    )
                                 conn.close()
                         except Exception as db_error:
                             print(f"Could not sync analytics for {yid}: {db_error}", flush=True)
