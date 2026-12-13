@@ -59,7 +59,7 @@ def get_scheduler_settings():
     conn = get_db_connection()
     cur = conn.cursor()
     
-    cur.execute("SELECT posts_per_day, post_time_hour, cooldown_days, is_enabled FROM scheduler_settings LIMIT 1")
+    cur.execute("SELECT posts_per_day, post_time_hour, cooldown_days, is_enabled, interval_minutes FROM scheduler_settings LIMIT 1")
     row = cur.fetchone()
     
     cur.close()
@@ -70,9 +70,10 @@ def get_scheduler_settings():
             "posts_per_day": row[0] or 3,
             "post_time_hour": row[1] or 12,
             "cooldown_days": row[2] or 30,
-            "is_enabled": row[3] or False
+            "is_enabled": bool(row[3]),
+            "interval_minutes": int(row[4] or 20)
         }
-    return {"posts_per_day": 3, "post_time_hour": 12, "cooldown_days": 30, "is_enabled": False}
+    return {"posts_per_day": 3, "post_time_hour": 12, "cooldown_days": 30, "is_enabled": False, "interval_minutes": 20}
 
 def get_videos_to_post(limit, cooldown_days):
     """Get videos that are ready to post (respecting cooldown)"""
@@ -99,33 +100,59 @@ def get_videos_to_post(limit, cooldown_days):
     return videos
 
 def copy_to_raw_videos(filename):
-    """Copy video from vault to Raw_Videos for processing"""
+    """Atomically copy a vault clip into the processing queue without overwriting."""
     import shutil
+    RAW_VIDEOS.mkdir(parents=True, exist_ok=True)
     source = VIDEO_VAULT / filename
     dest = RAW_VIDEOS / filename
-    
-    if source.exists():
-        shutil.copy2(source, dest)
-        print(f"Copied {filename} to processing queue")
+    if not source.is_file() or source.stat().st_size <= 0:
+        return False
+    if dest.exists():
+        print(f"Already present in processing queue: {filename}")
         return True
-    return False
+    temporary = dest.with_name(dest.name + ".queueing")
+    try:
+        shutil.copy2(source, temporary)
+        os.replace(temporary, dest)
+        print(f"Copied {filename} to processing queue", flush=True)
+        return True
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
-def mark_video_posted(video_id):
-    """Mark video as posted in database"""
+def mark_video_queued(video_id):
+    """Reserve a vault row while the upload is pending; success is recorded by the uploader."""
     conn = get_db_connection()
-    cur = conn.cursor()
-    
-    cur.execute("""
-        UPDATE video_vault 
-        SET last_posted_at = NOW(), 
-            post_count = post_count + 1,
-            status = 'cooldown'
-        WHERE id = %s
-    """, (video_id,))
-    
-    conn.commit()
-    cur.close()
-    conn.close()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE video_vault SET status = 'queued' WHERE id = %s AND status = 'ready'",
+                (video_id,)
+            )
+    finally:
+        conn.close()
+
+def scheduler_is_due(settings):
+    """Enforce daily cap and interval using successful upload timestamps only."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT COUNT(*), MAX(last_posted_at)
+                FROM video_vault
+                WHERE last_posted_at >= date_trunc('day', NOW())
+            """)
+            count_today, last_upload = cur.fetchone()
+        if int(count_today or 0) >= int(settings["posts_per_day"]):
+            print("Daily successful-upload limit reached", flush=True)
+            return False
+        interval = max(1, int(settings.get("interval_minutes", 20)))
+        if last_upload and datetime.now(last_upload.tzinfo) < last_upload + timedelta(minutes=interval):
+            print("Waiting for the next scheduled interval", flush=True)
+            return False
+        return True
+    finally:
+        conn.close()
 
 def reset_cooldowns():
     """Reset videos that have passed their cooldown period"""
@@ -168,7 +195,9 @@ def run_scheduled_posts():
     
     print(f"Settings: {settings['posts_per_day']} posts/day, {settings['cooldown_days']} day cooldown")
     
-    videos = get_videos_to_post(settings["posts_per_day"], settings["cooldown_days"])
+    if not scheduler_is_due(settings):
+        return
+    videos = get_videos_to_post(1, settings["cooldown_days"])
     
     if not videos:
         print("No videos ready to post (all on cooldown or vault empty)")
@@ -179,9 +208,9 @@ def run_scheduled_posts():
     for video_id, filename in videos:
         print(f"Queuing: {filename}")
         if copy_to_raw_videos(filename):
-            mark_video_posted(video_id)
+            mark_video_queued(video_id)
     
-    print("Videos queued for processing. Start the automation engine to upload them.")
+    print("Video queued. Cooldown and post count will update only after YouTube confirms the upload.", flush=True)
 
 def get_vault_status():
     """Get status of all videos in vault"""
@@ -206,6 +235,16 @@ def get_vault_status():
     
     return videos
 
+def run_scheduler_daemon():
+    """Long-running scheduler. It is safe to restart; queued items are not counted as posted."""
+    print("Scheduler daemon started", flush=True)
+    while True:
+        try:
+            run_scheduled_posts()
+        except Exception as exc:
+            print(f"Scheduler cycle failed: {exc}", flush=True)
+        time.sleep(60)
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         if sys.argv[1] == "status":
@@ -214,5 +253,7 @@ if __name__ == "__main__":
             scan_vault_videos()
         elif sys.argv[1] == "post":
             run_scheduled_posts()
+        elif sys.argv[1] == "daemon":
+            run_scheduler_daemon()
     else:
         run_scheduled_posts()
