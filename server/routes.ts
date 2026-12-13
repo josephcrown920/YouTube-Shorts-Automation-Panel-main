@@ -14,6 +14,39 @@ import { spawn, ChildProcess } from "child_process";
 let automationProcess: ChildProcess | null = null;
 let automationStatus: "stopped" | "running" | "error" = "stopped";
 let automationLogs: string[] = [];
+let schedulerProcess: ChildProcess | null = null;
+let schedulerStatus: "stopped" | "running" | "error" = "stopped";
+
+function youtubeTokenPath() {
+  return process.env.YOUTUBE_TOKEN_FILE || path.resolve(process.cwd(), "automation/token.json");
+}
+
+function startSchedulerDaemon() {
+  if (schedulerProcess && !schedulerProcess.killed) return;
+  schedulerProcess = spawn("python3", ["-u", "automation/scheduler.py", "daemon"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PYTHONUNBUFFERED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  schedulerStatus = "running";
+  schedulerProcess.stdout?.on("data", data => console.log("[Scheduler] " + data.toString()));
+  schedulerProcess.stderr?.on("data", data => console.error("[Scheduler Error] " + data.toString()));
+  schedulerProcess.on("error", error => {
+    schedulerStatus = "error";
+    console.error("Scheduler failed to start:", error);
+  });
+  schedulerProcess.on("close", code => {
+    schedulerStatus = code === 0 ? "stopped" : "error";
+    schedulerProcess = null;
+    console.log("Scheduler exited with code", code);
+  });
+}
+
+function stopSchedulerDaemon() {
+  if (schedulerProcess && !schedulerProcess.killed) {
+    schedulerProcess.kill("SIGTERM");
+  }
+}
 
 interface MulterRequest extends Request {
   file?: Express.Multer.File;
@@ -38,6 +71,33 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   await setupAuth(app);
   registerAuthRoutes(app);
   registerStripeRoutes(app);
+
+  // Resume the scheduler after a server restart only when the owner enabled it
+  // and a YouTube token is present. No clips are queued without a connected channel.
+  try {
+    const saved = await db.select().from(schedulerSettings).limit(1);
+    if (saved[0]?.isEnabled && fs.existsSync(youtubeTokenPath())) {
+      startSchedulerDaemon();
+      if (!automationProcess) {
+        automationLogs = ["Resuming scheduled Shorts automation..."];
+        automationProcess = spawn("python3", ["-u", "automation/youtube_automation.py"], {
+          cwd: process.cwd(),
+          env: { ...process.env, YOUTUBE_TOKEN_FILE: youtubeTokenPath(), PYTHONUNBUFFERED: "1" },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        automationStatus = "running";
+        automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean)));
+        automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
+        automationProcess.on("close", code => {
+          automationStatus = code === 0 ? "stopped" : "error";
+          automationProcess = null;
+        });
+      }
+    }
+  } catch (error) {
+    console.error("Could not resume scheduled Shorts workers:", error);
+  }
+
   // Mobile Upload Endpoint
   app.post("/api/upload", upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
@@ -82,8 +142,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/automation/status", (_req, res) => {
     res.json({
       status: automationStatus,
-      logs: automationLogs.slice(-50), // Last 50 log lines
-      pid: automationProcess?.pid || null
+      schedulerStatus,
+      logs: automationLogs.slice(-50),
+      pid: automationProcess?.pid || null,
+      schedulerPid: schedulerProcess?.pid || null
     });
   });
 
@@ -493,6 +555,7 @@ If users ask about something unrelated to the platform, politely redirect them t
         const defaults = {
           postsPerDay: 3,
           postTimeHour: 12,
+          intervalMinutes: 20,
           cooldownDays: 30,
           isEnabled: false
         };
@@ -505,6 +568,7 @@ If users ask about something unrelated to the platform, politely redirect them t
       res.json({
         postsPerDay: 3,
         postTimeHour: 12,
+        intervalMinutes: 20,
         cooldownDays: 30,
         isEnabled: false
       });
@@ -513,29 +577,45 @@ If users ask about something unrelated to the platform, politely redirect them t
 
   app.post("/api/scheduler/settings", async (req, res) => {
     try {
-      const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
-      
-      const existing = await db.select().from(schedulerSettings).limit(1);
-      
-      if (existing.length === 0) {
-        await db.insert(schedulerSettings).values({
-          postsPerDay: postsPerDay || 3,
-          postTimeHour: postTimeHour || 12,
-          cooldownDays: cooldownDays || 30,
-          isEnabled: isEnabled || false
-        });
-      } else {
-        await db.update(schedulerSettings)
-          .set({
-            postsPerDay: postsPerDay || 3,
-            postTimeHour: postTimeHour || 12,
-            cooldownDays: cooldownDays || 30,
-            isEnabled: isEnabled || false
-          })
-          .where(eq(schedulerSettings.id, existing[0].id));
+      const { postsPerDay, postTimeHour, intervalMinutes, cooldownDays, isEnabled } = req.body;
+      const enabled = isEnabled === true;
+      if (enabled && !fs.existsSync(youtubeTokenPath())) {
+        return res.status(400).json({ message: "Connect YouTube before enabling automatic posting." });
       }
-      
-      res.json({ message: "Settings updated" });
+      const values = {
+        postsPerDay: Math.max(1, Math.min(50, Number(postsPerDay ?? 3))),
+        postTimeHour: Math.max(0, Math.min(23, Number(postTimeHour ?? 12))),
+        intervalMinutes: Math.max(20, Math.min(1440, Number(intervalMinutes ?? 20))),
+        cooldownDays: Math.max(1, Math.min(365, Number(cooldownDays ?? 30))),
+        isEnabled: enabled,
+      };
+      const existing = await db.select().from(schedulerSettings).limit(1);
+      if (existing.length === 0) {
+        await db.insert(schedulerSettings).values(values);
+      } else {
+        await db.update(schedulerSettings).set(values).where(eq(schedulerSettings.id, existing[0].id));
+      }
+      if (enabled) {
+        startSchedulerDaemon();
+        if (!automationProcess) {
+          automationLogs = ["Starting upload worker for scheduled posting..."];
+          automationProcess = spawn("python3", ["-u", "automation/youtube_automation.py"], {
+            cwd: process.cwd(),
+            env: { ...process.env, YOUTUBE_TOKEN_FILE: youtubeTokenPath(), PYTHONUNBUFFERED: "1" },
+            stdio: ["ignore", "pipe", "pipe"],
+          });
+          automationStatus = "running";
+          automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean)));
+          automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
+          automationProcess.on("close", code => {
+            automationStatus = code === 0 ? "stopped" : "error";
+            automationProcess = null;
+          });
+        }
+      } else {
+        stopSchedulerDaemon();
+      }
+      res.json({ message: "Settings updated", schedulerStatus: enabled ? "running" : "stopped" });
     } catch (error) {
       console.error("Failed to update scheduler settings:", error);
       res.status(500).json({ message: "Failed to update settings" });
@@ -599,7 +679,7 @@ Format: [{"title":"...","detail":"..."},...]`;
   });
 
   app.get("/api/youtube/status", (_req, res) => {
-    const tokenPath = path.resolve(process.cwd(), "automation/token.json");
+    const tokenPath = youtubeTokenPath();
     const hasToken = fs.existsSync(tokenPath);
     const hasClientSecrets = !!process.env.GOOGLE_CREDENTIALS_JSON;
     
@@ -685,7 +765,7 @@ Format: [{"title":"...","detail":"..."},...]`;
         return res.status(400).json({ message: `OAuth error: ${tokenData.error_description || tokenData.error}` });
       }
 
-      const tokenPath = path.resolve(process.cwd(), "automation/token.json");
+      const tokenPath = youtubeTokenPath();
       const tokenContent = {
         token: tokenData.access_token,
         refresh_token: tokenData.refresh_token,
@@ -700,7 +780,8 @@ Format: [{"title":"...","detail":"..."},...]`;
         expiry: new Date(Date.now() + (tokenData.expires_in * 1000)).toISOString(),
       };
 
-      fs.writeFileSync(tokenPath, JSON.stringify(tokenContent, null, 2));
+      fs.mkdirSync(path.dirname(tokenPath), { recursive: true });
+      fs.writeFileSync(tokenPath, JSON.stringify(tokenContent, null, 2), { mode: 0o600 });
       res.json({ success: true, message: "YouTube account connected successfully" });
     } catch (error: any) {
       console.error("YouTube callback error:", error);
@@ -747,6 +828,10 @@ Format: [{"title":"...","detail":"..."},...]`;
   });
 
   // Run scheduler manually
+  app.get("/api/scheduler/status", (_req, res) => {
+    res.json({ status: schedulerStatus, pid: schedulerProcess?.pid || null });
+  });
+
   app.post("/api/scheduler/run", (_req, res) => {
     const schedulerProcess = spawn("python3", ["-u", "automation/scheduler.py", "post"], {
       cwd: process.cwd(),
