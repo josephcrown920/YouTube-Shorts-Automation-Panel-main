@@ -417,20 +417,26 @@ class NewVideoHandler(FileSystemEventHandler):
             }
             df.loc[len(df)] = new_row
             df.to_csv(CSV_FILE, index=False)
-            
+
+            # Persist the confirmed upload in the dashboard database.
             try:
                 import psycopg2
                 db_url = os.getenv("DATABASE_URL")
                 if db_url:
                     conn = psycopg2.connect(db_url)
                     with conn, conn.cursor() as cur:
+                        cur.execute("""
+                            INSERT INTO shorts (filename, youtube_id, title, views, upload_time, status)
+                            SELECT %s, %s, %s, 0, NOW(), 'uploaded'
+                            WHERE NOT EXISTS (SELECT 1 FROM shorts WHERE youtube_id = %s)
+                        """, (Path(filepath).name, youtube_id, title, youtube_id))
                         cur.execute(
                             "UPDATE video_vault SET last_posted_at = NOW(), post_count = COALESCE(post_count, 0) + 1, status = 'cooldown' WHERE filename = %s",
                             (Path(filepath).name,)
                         )
                     conn.close()
             except Exception as db_error:
-                print(f"Uploaded successfully, but vault status update failed: {db_error}", flush=True)
+                print(f"Uploaded successfully, but dashboard/vault sync failed: {db_error}", flush=True)
             print(f"Successfully uploaded: {title}", flush=True)
         
         except Exception as e:
@@ -511,6 +517,27 @@ def run_automation():
                         df.at[index, 'views'] = v
                         df.at[index, 'likes'] = l
                         df.at[index, 'comments'] = c
+                        try:
+                            import psycopg2
+                            db_url = os.getenv("DATABASE_URL")
+                            if db_url:
+                                conn = psycopg2.connect(db_url)
+                                with conn, conn.cursor() as cur:
+                                    cur.execute(
+                                        "UPDATE shorts SET views = %s WHERE youtube_id = %s",
+                                        (v, yid)
+                                    )
+                                    cur.execute(
+                                        "UPDATE shorts SET views = %s WHERE youtube_id = %s",
+                                        (v, yid)
+                                    )
+                                    cur.execute(
+                                        "UPDATE shorts SET views = %s WHERE youtube_id = %s",
+                                        (v, yid)
+                                    )
+                                conn.close()
+                        except Exception as db_error:
+                            print(f"Could not sync analytics for {yid}: {db_error}", flush=True)
                     df.to_csv(CSV_FILE, index=False)
                     print("Statistics updated", flush=True)
                 except Exception as e:
