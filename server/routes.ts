@@ -65,14 +65,30 @@ function startSchedulerDaemon() {
     schedulerStatus = "error";
     console.error("Scheduler failed to start:", error);
   });
+  child.on("error", error => {
+    schedulerStatus = "error";
+    console.error("Scheduler failed:", error);
+  });
   child.on("close", code => {
     if (schedulerProcess === child) schedulerProcess = null;
-    schedulerStatus = code === 0 ? "stopped" : "error";
+    const wasStopped = schedulerStatus === "stopped";
+    if (!wasStopped) schedulerStatus = code === 0 ? "stopped" : "error";
     console.log("Scheduler exited with code", code);
+    if (!wasStopped && code !== 0) {
+      setTimeout(async () => {
+        try {
+          const saved = await db.select().from(schedulerSettings).limit(1);
+          if (saved[0]?.isEnabled && fs.existsSync(youtubeTokenPath()) && !schedulerProcess) startSchedulerDaemon();
+        } catch (error) {
+          console.error("Could not restart scheduler:", error);
+        }
+      }, 5000);
+    }
   });
 }
 
 function stopSchedulerDaemon() {
+  schedulerStatus = "stopped";
   if (schedulerProcess && !schedulerProcess.killed) schedulerProcess.kill("SIGTERM");
 }
 interface MulterRequest extends Request {
@@ -291,16 +307,14 @@ Respond in this exact JSON format:
   });
 
   // Stop automation
-  app.post("/api/automation/stop", (_req, res) => {
-    if (!automationProcess) {
-      return res.status(400).json({ message: "No automation process running" });
-    }
-
+  app.post("/api/automation/stop", async (_req, res) => {
     try {
-      automationProcess.kill("SIGTERM");
+      stopSchedulerDaemon();
+      await db.update(schedulerSettings).set({ isEnabled: false });
+      if (automationProcess && !automationProcess.killed) automationProcess.kill("SIGTERM");
       automationStatus = "stopped";
-      automationLogs.push("Automation stopped by user");
-      res.json({ message: "Automation stopped" });
+      automationLogs.push("Automation and scheduler stopped by user");
+      res.json({ message: "Automation and scheduler stopped" });
     } catch (error) {
       res.status(500).json({ message: "Failed to stop automation" });
     }
@@ -800,10 +814,11 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.post("/api/youtube/disconnect", (_req, res) => {
+  app.post("/api/youtube/disconnect", async (_req, res) => {
     const tokenPath = youtubeTokenPath();
     if (fs.existsSync(tokenPath)) fs.unlinkSync(tokenPath);
     stopSchedulerDaemon();
+    await db.update(schedulerSettings).set({ isEnabled: false });
     if (automationProcess && !automationProcess.killed) automationProcess.kill("SIGTERM");
     res.json({ success: true, message: "YouTube account disconnected and workers stopped" });
   });
