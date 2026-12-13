@@ -88,7 +88,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         });
         automationStatus = "running";
         automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean)));
-        automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
+        automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
         automationProcess.on("close", code => {
           automationStatus = code === 0 ? "stopped" : "error";
           automationProcess = null;
@@ -644,8 +644,8 @@ If users ask about something unrelated to the platform, politely redirect them t
             stdio: ["ignore", "pipe", "pipe"],
           });
           automationStatus = "running";
-          automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean)));
-          automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
+          automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean)));
+          automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
           automationProcess.on("close", code => {
             automationStatus = code === 0 ? "stopped" : "error";
             automationProcess = null;
