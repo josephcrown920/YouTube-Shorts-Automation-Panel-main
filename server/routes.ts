@@ -220,6 +220,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (automationProcess && automationStatus === "running") {
       return res.status(400).json({ message: "Automation is already running" });
     }
+    if (!fs.existsSync(youtubeTokenPath())) {
+      return res.status(400).json({ message: "Connect YouTube before starting the upload worker." });
+    }
     try {
       startAutomationWorker();
       res.json({ message: "Automation started", pid: automationProcess?.pid || null });
