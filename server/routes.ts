@@ -816,6 +816,19 @@ Format: [{"title":"...","detail":"..."},...]`;
 
       fs.mkdirSync(path.dirname(tokenPath), { recursive: true });
       fs.writeFileSync(tokenPath, JSON.stringify(tokenContent, null, 2), { mode: 0o600 });
+
+      const schedulerSettingsRows = await db.select().from(schedulerSettings).limit(1);
+      if (automationProcess && !automationProcess.killed) {
+        const previousWorker = automationProcess;
+        automationStopRequested = true;
+        previousWorker.once("close", () => {
+          automationStopRequested = false;
+          startAutomationWorker();
+        });
+        previousWorker.kill("SIGTERM");
+      } else if (schedulerSettingsRows[0]?.isEnabled) {
+        startAutomationWorker();
+      }
       res.json({ success: true, message: "YouTube account connected successfully" });
     } catch (error: any) {
       console.error("YouTube callback error:", error);
