@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { getShortsData } from "./shorts";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerStripeRoutes } from "./stripe";
 import { db } from "./db";
@@ -111,8 +112,30 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   app.get("/api/shorts", async (_req, res) => {
-    const shorts = await storage.getShorts();
-    res.json(shorts);
+    try {
+      let records = await storage.getShorts();
+      if (records.length === 0) {
+        for (const item of getShortsData()) {
+          if (!item.youtube_id) continue;
+          const [existing] = await db.select().from(shorts).where(eq(shorts.youtubeId, item.youtube_id)).limit(1);
+          if (!existing) {
+            await storage.createShort({
+              filename: item.filename,
+              youtubeId: item.youtube_id,
+              title: item.title || "Untitled",
+              views: item.views || 0,
+              uploadTime: item.upload_time ? new Date(item.upload_time) : new Date(),
+              status: "uploaded",
+            });
+          }
+        }
+        records = await storage.getShorts();
+      }
+      res.json(records);
+    } catch (error) {
+      console.error("Failed to load Shorts history:", error);
+      res.status(500).json({ message: "Failed to load Shorts history" });
+    }
   });
 
   // Get video queue (pending files in Raw_Videos)
@@ -293,25 +316,29 @@ Respond in this exact JSON format:
         return res.json({ message: "No CSV file found", synced: 0 });
       }
 
-      const content = fs.readFileSync(csvPath, "utf-8");
-      const lines = content.split("\n").slice(1).filter(l => l.trim()); // Skip header
       let synced = 0;
-
-      for (const line of lines) {
-        const [filename, youtubeId, title, views] = line.split(",");
-        if (filename && youtubeId) {
+      for (const item of getShortsData()) {
+        if (!item.youtube_id) continue;
+        const [existing] = await db.select().from(shorts).where(eq(shorts.youtubeId, item.youtube_id)).limit(1);
+        if (existing) {
+          await db.update(shorts).set({
+            title: item.title || existing.title,
+            views: item.views || 0,
+            status: "uploaded",
+          }).where(eq(shorts.id, existing.id));
+        } else {
           await storage.createShort({
-            filename: filename.trim(),
-            youtubeId: youtubeId.trim(),
-            title: title?.trim() || "Untitled",
-            views: parseInt(views) || 0,
-            status: "uploaded"
+            filename: item.filename,
+            youtubeId: item.youtube_id,
+            title: item.title || "Untitled",
+            views: item.views || 0,
+            uploadTime: item.upload_time ? new Date(item.upload_time) : new Date(),
+            status: "uploaded",
           });
           synced++;
         }
       }
-
-      res.json({ message: `Synced ${synced} shorts from CSV`, synced });
+      res.json({ message: `Synced ${synced} new Shorts from CSV`, synced });
     } catch (error) {
       res.status(500).json({ message: "Failed to sync CSV" });
     }
