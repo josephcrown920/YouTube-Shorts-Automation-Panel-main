@@ -348,8 +348,8 @@ def release_vault_queue(filename, duplicate=False):
         with conn, conn.cursor() as cur:
             if duplicate:
                 cur.execute(
-                    "UPDATE video_vault SET last_posted_at = NOW(), status = 'cooldown' WHERE filename = %s AND status = 'queued'",
-                    (Path(filename).name,)
+                    "UPDATE video_vault SET last_posted_at = timezone(%s, NOW()), status = 'cooldown' WHERE filename = %s AND status = 'queued'",
+                    (os.getenv("SCHEDULER_TIMEZONE", "Africa/Lagos"), Path(filename).name)
                 )
             else:
                 cur.execute(
@@ -460,8 +460,8 @@ class NewVideoHandler(FileSystemEventHandler):
                             WHERE NOT EXISTS (SELECT 1 FROM shorts WHERE youtube_id = %s)
                         """, (Path(filepath).name, youtube_id, title, youtube_id))
                         cur.execute(
-                            "UPDATE video_vault SET last_posted_at = NOW(), post_count = COALESCE(post_count, 0) + 1, status = 'cooldown' WHERE filename = %s",
-                            (Path(filepath).name,)
+                            "UPDATE video_vault SET last_posted_at = timezone(%s, NOW()), post_count = COALESCE(post_count, 0) + 1, status = 'cooldown' WHERE filename = %s",
+                            (os.getenv("SCHEDULER_TIMEZONE", "Africa/Lagos"), Path(filepath).name)
                         )
                     conn.close()
             except Exception as db_error:
