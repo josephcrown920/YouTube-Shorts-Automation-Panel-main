@@ -127,7 +127,7 @@ def copy_to_raw_videos(filename):
             temporary.unlink()
 
 def mark_video_queued(video_id):
-    """Reserve a vault row while the upload is pending; success is recorded by the uploader."""
+    """Atomically reserve one ready vault row before copying it to the upload queue."""
     conn = get_db_connection()
     try:
         with conn, conn.cursor() as cur:
@@ -135,6 +135,15 @@ def mark_video_queued(video_id):
                 "UPDATE video_vault SET status = 'queued' WHERE id = %s AND status = 'ready'",
                 (video_id,)
             )
+            return cur.rowcount == 1
+    finally:
+        conn.close()
+
+def release_video_queue(video_id):
+    conn = get_db_connection()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("UPDATE video_vault SET status = 'ready' WHERE id = %s AND status = 'queued'", (video_id,))
     finally:
         conn.close()
 
@@ -223,8 +232,15 @@ def run_scheduled_posts(force=False):
     
     for video_id, filename in videos:
         print(f"Queuing: {filename}")
-        if copy_to_raw_videos(filename):
-            mark_video_queued(video_id)
+        if mark_video_queued(video_id):
+            try:
+                if not copy_to_raw_videos(filename):
+                    release_video_queue(video_id)
+            except Exception:
+                release_video_queue(video_id)
+                raise
+        else:
+            print(f"Already claimed by another scheduler process: {filename}", flush=True)
     
     print("Video queued. Cooldown and post count will update only after YouTube confirms the upload.", flush=True)
 
