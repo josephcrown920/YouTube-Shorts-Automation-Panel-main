@@ -22,33 +22,59 @@ function youtubeTokenPath() {
   return process.env.YOUTUBE_TOKEN_FILE || path.resolve(process.cwd(), "automation/token.json");
 }
 
+function startAutomationWorker() {
+  if (automationProcess && !automationProcess.killed) return;
+  automationLogs.push("Starting YouTube upload worker...");
+  const child = spawn("python3", ["-u", "automation/youtube_automation.py"], {
+    cwd: process.cwd(),
+    env: { ...process.env, YOUTUBE_TOKEN_FILE: youtubeTokenPath(), PYTHONUNBUFFERED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  automationProcess = child;
+  automationStatus = "running";
+  child.stdout?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean)));
+  child.stderr?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
+  child.on("error", error => {
+    automationStatus = "error";
+    automationLogs.push("[ERROR] Worker failed to start: " + error.message);
+  });
+  child.on("close", code => {
+    if (automationProcess === child) automationProcess = null;
+    automationStatus = code === 0 ? "stopped" : "error";
+    automationLogs.push("Upload worker exited with code " + code);
+    if (schedulerStatus === "running" && fs.existsSync(youtubeTokenPath())) {
+      setTimeout(() => {
+        if (schedulerStatus === "running" && !automationProcess) startAutomationWorker();
+      }, 5000);
+    }
+  });
+}
+
 function startSchedulerDaemon() {
   if (schedulerProcess && !schedulerProcess.killed) return;
-  schedulerProcess = spawn("python3", ["-u", "automation/scheduler.py", "daemon"], {
+  const child = spawn("python3", ["-u", "automation/scheduler.py", "daemon"], {
     cwd: process.cwd(),
     env: { ...process.env, PYTHONUNBUFFERED: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  schedulerProcess = child;
   schedulerStatus = "running";
-  schedulerProcess.stdout?.on("data", data => console.log("[Scheduler] " + data.toString()));
-  schedulerProcess.stderr?.on("data", data => console.error("[Scheduler Error] " + data.toString()));
-  schedulerProcess.on("error", error => {
+  child.stdout?.on("data", data => console.log("[Scheduler] " + data.toString()));
+  child.stderr?.on("data", data => console.error("[Scheduler Error] " + data.toString()));
+  child.on("error", error => {
     schedulerStatus = "error";
     console.error("Scheduler failed to start:", error);
   });
-  schedulerProcess.on("close", code => {
+  child.on("close", code => {
+    if (schedulerProcess === child) schedulerProcess = null;
     schedulerStatus = code === 0 ? "stopped" : "error";
-    schedulerProcess = null;
     console.log("Scheduler exited with code", code);
   });
 }
 
 function stopSchedulerDaemon() {
-  if (schedulerProcess && !schedulerProcess.killed) {
-    schedulerProcess.kill("SIGTERM");
-  }
+  if (schedulerProcess && !schedulerProcess.killed) schedulerProcess.kill("SIGTERM");
 }
-
 interface MulterRequest extends Request {
   file?: Express.Multer.File;
 }
@@ -73,27 +99,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerAuthRoutes(app);
   registerStripeRoutes(app);
 
-  // Resume the scheduler after a server restart only when the owner enabled it
-  // and a YouTube token is present. No clips are queued without a connected channel.
+  // Resume scheduled workers after a restart when scheduling was explicitly enabled.
   try {
     const saved = await db.select().from(schedulerSettings).limit(1);
     if (saved[0]?.isEnabled && fs.existsSync(youtubeTokenPath())) {
       startSchedulerDaemon();
-      if (!automationProcess) {
-        automationLogs = ["Resuming scheduled Shorts automation..."];
-        automationProcess = spawn("python3", ["-u", "automation/youtube_automation.py"], {
-          cwd: process.cwd(),
-          env: { ...process.env, YOUTUBE_TOKEN_FILE: youtubeTokenPath(), PYTHONUNBUFFERED: "1" },
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        automationStatus = "running";
-        automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean)));
-        automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
-        automationProcess.on("close", code => {
-          automationStatus = code === 0 ? "stopped" : "error";
-          automationProcess = null;
-        });
-      }
+      startAutomationWorker();
     }
   } catch (error) {
     console.error("Could not resume scheduled Shorts workers:", error);
@@ -189,34 +200,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (automationProcess && automationStatus === "running") {
       return res.status(400).json({ message: "Automation is already running" });
     }
-
     try {
-      automationLogs = ["Starting automation engine..."];
-      automationProcess = spawn("python3", ["-u", "automation/youtube_automation.py"], {
-        cwd: process.cwd(),
-        env: { ...process.env, PYTHONUNBUFFERED: "1" }
-      });
-
-      automationStatus = "running";
-
-      automationProcess.stdout?.on("data", (data) => {
-        const lines = data.toString().split("\n").filter((l: string) => l.trim());
-        automationLogs.push(...lines);
-        if (automationLogs.length > 200) automationLogs = automationLogs.slice(-100);
-      });
-
-      automationProcess.stderr?.on("data", (data) => {
-        const lines = data.toString().split("\n").filter((l: string) => l.trim());
-        automationLogs.push(...lines.map((l: string) => `[ERROR] ${l}`));
-      });
-
-      automationProcess.on("close", (code) => {
-        automationStatus = code === 0 ? "stopped" : "error";
-        automationLogs.push(`Process exited with code ${code}`);
-        automationProcess = null;
-      });
-
-      res.json({ message: "Automation started", pid: automationProcess.pid });
+      startAutomationWorker();
+      res.json({ message: "Automation started", pid: automationProcess?.pid || null });
     } catch (error) {
       automationStatus = "error";
       res.status(500).json({ message: "Failed to start automation" });
@@ -636,21 +622,7 @@ If users ask about something unrelated to the platform, politely redirect them t
       }
       if (enabled) {
         startSchedulerDaemon();
-        if (!automationProcess) {
-          automationLogs = ["Starting upload worker for scheduled posting..."];
-          automationProcess = spawn("python3", ["-u", "automation/youtube_automation.py"], {
-            cwd: process.cwd(),
-            env: { ...process.env, YOUTUBE_TOKEN_FILE: youtubeTokenPath(), PYTHONUNBUFFERED: "1" },
-            stdio: ["ignore", "pipe", "pipe"],
-          });
-          automationStatus = "running";
-          automationProcess.stdout?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean)));
-          automationProcess.stderr?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
-          automationProcess.on("close", code => {
-            automationStatus = code === 0 ? "stopped" : "error";
-            automationProcess = null;
-          });
-        }
+        startAutomationWorker();
       } else {
         stopSchedulerDaemon();
       }
