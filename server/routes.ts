@@ -171,6 +171,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         const metrics = metricsById.get(record.youtubeId || "");
         return {
           ...record,
+          views: record.views ?? metrics?.views ?? 0,
           likes: metrics?.likes ?? 0,
           comments: metrics?.comments ?? 0,
         };
