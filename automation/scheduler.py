@@ -23,6 +23,7 @@ SCRIPT_DIR = Path(__file__).parent
 PROJECT_DIR = SCRIPT_DIR.parent
 VIDEO_VAULT = PROJECT_DIR / "Video_Vault"
 RAW_VIDEOS = PROJECT_DIR / "Raw_Videos"
+TOKEN_FILE = Path(os.getenv("YOUTUBE_TOKEN_FILE", str(PROJECT_DIR / "automation" / "token.json"))).expanduser()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
@@ -210,7 +211,11 @@ def run_scheduled_posts(force=False):
     print("=" * 60)
     print("OTM Records - Scheduled Video Poster")
     print("=" * 60)
-    
+
+    if not TOKEN_FILE.is_file():
+        print("YouTube OAuth token is missing; scheduler will wait for reconnection.", flush=True)
+        return
+
     scan_vault_videos()
     reset_cooldowns()
     
