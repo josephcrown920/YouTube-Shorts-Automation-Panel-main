@@ -138,11 +138,18 @@ def scheduler_is_due(settings):
     try:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT COUNT(*), MAX(last_posted_at)
+                SELECT COUNT(*), MAX(last_posted_at),
+                       (SELECT COUNT(*) FROM video_vault WHERE status = 'queued')
                 FROM video_vault
                 WHERE last_posted_at >= date_trunc('day', NOW())
             """)
-            count_today, last_upload = cur.fetchone()
+            count_today, last_upload, queued_count = cur.fetchone()
+        if int(queued_count or 0) > 0:
+            print("A Short is already queued and awaiting upload confirmation", flush=True)
+            return False
+        if datetime.now().hour < int(settings.get("post_time_hour", 12)):
+            print("Waiting for the configured daily start hour", flush=True)
+            return False
         if int(count_today or 0) >= int(settings["posts_per_day"]):
             print("Daily successful-upload limit reached", flush=True)
             return False
