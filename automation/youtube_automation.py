@@ -27,7 +27,7 @@ PROJECT_DIR = SCRIPT_DIR.parent
 VIDEO_FOLDER = PROJECT_DIR / "Raw_Videos"
 PROCESSED_FOLDER = PROJECT_DIR / "AI_Processed" / "Clips"
 CSV_FILE = PROJECT_DIR / "AI_Processed" / "Metadata_CSV" / "shorts_data.csv"
-TOKEN_FILE = PROJECT_DIR / "automation" / "token.json"
+TOKEN_FILE = Path(os.getenv("YOUTUBE_TOKEN_FILE", str(PROJECT_DIR / "automation" / "token.json"))).expanduser()
 
 # Combined scopes for uploading and metadata management
 SCOPES = [
@@ -52,11 +52,11 @@ os.makedirs(CSV_FILE.parent, exist_ok=True)
 if CSV_FILE.exists():
     df = pd.read_csv(CSV_FILE)
     # Ensure new columns exist
-    for col in ["likes", "comments"]:
+    for col in ["likes", "comments", "content_sha256"]:
         if col not in df.columns:
             df[col] = 0
 else:
-    df = pd.DataFrame(columns=["filename", "youtube_id", "title", "views", "likes", "comments", "upload_time"])
+    df = pd.DataFrame(columns=["filename", "youtube_id", "title", "views", "likes", "comments", "upload_time", "content_sha256"])
     df.to_csv(CSV_FILE, index=False)
 
 
@@ -220,28 +220,49 @@ def get_video_stats(youtube_id, youtube_client):
 
 # --- VIDEO PROCESSING ---
 def process_video(filepath):
-    """Process video: trim to max 60 seconds for Shorts"""
+    """Prepare a vertical 9:16 YouTube Short, capped at three minutes."""
+    clip = None
+    final_clip = None
     try:
         clip = VideoFileClip(filepath)
-        duration = clip.duration
-        
-        if duration > 60:
-            clip = clip.with_subclip(0, 60)
-        
+        if not clip.duration or clip.duration <= 0:
+            raise ValueError("Video has no readable duration")
+        if clip.duration > 180:
+            final_clip = clip.subclipped(0, 180)
+        else:
+            final_clip = clip
+
+        # Fill a 1080x1920 frame and center-crop, preserving the original audio.
+        scale = max(1080 / final_clip.w, 1920 / final_clip.h)
+        resized = final_clip.resized(scale)
+        vertical = resized.cropped(
+            x_center=resized.w / 2,
+            y_center=resized.h / 2,
+            width=1080,
+            height=1920,
+        )
         new_path = PROCESSED_FOLDER / Path(filepath).name
-        print(f"Processing video: {filepath} -> {new_path}")
-        
-        clip.write_videofile(
+        print(f"Processing vertical Short: {filepath} -> {new_path}", flush=True)
+        vertical.write_videofile(
             str(new_path),
             codec="libx264",
-            audio_codec="aac"
+            audio_codec="aac",
+            fps=30,
+            preset="medium",
+            threads=max(1, min(4, os.cpu_count() or 1)),
+            logger=None,
         )
-        
-        clip.close()
         return str(new_path)
     except Exception as e:
-        print(f"Error processing video {filepath}: {e}")
+        print(f"Error processing video {filepath}: {e}", flush=True)
         return None
+    finally:
+        if final_clip is not None and final_clip is not clip:
+            try: final_clip.close()
+            except Exception: pass
+        if clip is not None:
+            try: clip.close()
+            except Exception: pass
 
 
 # --- TELEGRAM NOTIFICATIONS ---
@@ -333,26 +354,45 @@ class NewVideoHandler(FileSystemEventHandler):
         if not filename.endswith((".mp4", ".mov", ".avi", ".mkv")):
             return
 
-        # Check if already in CSV (Cycling logic: check last upload time)
-        if any(df['filename'] == os.path.basename(filepath)):
-            row = df[df['filename'] == os.path.basename(filepath)].iloc[-1]
-            last_upload = pd.to_datetime(row['upload_time'])
-            days_since = (datetime.now() - last_upload).days
-            
-            # Cooldown period: 14 days for re-upload
-            if days_since < 14:
-                return
-
+        # Wait until the file size is stable; never block the worker indefinitely.
         self.processing.add(filepath)
         try:
-            print(f"\nProcessing file: {filepath}")
-            
-            # Wait for file to be fully written
-            file_size = -1
-            while file_size != os.path.getsize(filepath):
-                file_size = os.path.getsize(filepath)
+            print(f"\nProcessing file: {filepath}", flush=True)
+            deadline = time.monotonic() + 300
+            previous_size = -1
+            stable_checks = 0
+            while time.monotonic() < deadline:
+                current_size = os.path.getsize(filepath)
+                if current_size > 0 and current_size == previous_size:
+                    stable_checks += 1
+                    if stable_checks >= 3:
+                        break
+                else:
+                    stable_checks = 0
+                previous_size = current_size
                 time.sleep(2)
-            
+            else:
+                raise TimeoutError("Video file did not finish copying within 5 minutes")
+
+            import hashlib
+            digest = hashlib.sha256()
+            with open(filepath, "rb") as source_file:
+                for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            content_hash = digest.hexdigest()
+            matching = df[df["content_sha256"].fillna("") == content_hash] if "content_sha256" in df.columns else df.iloc[0:0]
+            if not matching.empty:
+                last_upload = pd.to_datetime(matching.iloc[-1]["upload_time"], errors="coerce")
+                if pd.notna(last_upload) and (datetime.now() - last_upload).days < 14:
+                    print(f"Skipping duplicate content uploaded within 14 days: {filepath}", flush=True)
+                    return
+            elif any(df["filename"].fillna("") == os.path.basename(filepath)):
+                row = df[df["filename"] == os.path.basename(filepath)].iloc[-1]
+                last_upload = pd.to_datetime(row["upload_time"], errors="coerce")
+                if pd.notna(last_upload) and (datetime.now() - last_upload).days < 14:
+                    print(f"Skipping recently uploaded filename: {filepath}", flush=True)
+                    return
+
             processed_path = process_video(filepath)
             if not processed_path:
                 return
@@ -372,15 +412,39 @@ class NewVideoHandler(FileSystemEventHandler):
                 "views": 0,
                 "likes": 0,
                 "comments": 0,
-                "upload_time": datetime.now()
+                "upload_time": datetime.now(),
+                "content_sha256": content_hash
             }
             df.loc[len(df)] = new_row
             df.to_csv(CSV_FILE, index=False)
             
+            try:
+                import psycopg2
+                db_url = os.getenv("DATABASE_URL")
+                if db_url:
+                    conn = psycopg2.connect(db_url)
+                    with conn, conn.cursor() as cur:
+                        cur.execute(
+                            "UPDATE video_vault SET last_posted_at = NOW(), post_count = COALESCE(post_count, 0) + 1, status = 'cooldown' WHERE filename = %s",
+                            (Path(filepath).name,)
+                        )
+                    conn.close()
+            except Exception as db_error:
+                print(f"Uploaded successfully, but vault status update failed: {db_error}", flush=True)
             print(f"Successfully uploaded: {title}", flush=True)
         
         except Exception as e:
-            print(f"Error processing {filepath}: {e}")
+            print(f"Error processing {filepath}: {e}", flush=True)
+            try:
+                import psycopg2
+                db_url = os.getenv("DATABASE_URL")
+                if db_url:
+                    conn = psycopg2.connect(db_url)
+                    with conn, conn.cursor() as cur:
+                        cur.execute("UPDATE video_vault SET status = 'ready' WHERE filename = %s AND status = 'queued'", (Path(filepath).name,))
+                    conn.close()
+            except Exception as db_error:
+                print(f"Could not release queued vault item: {db_error}", flush=True)
         
         finally:
             self.processing.discard(filepath)
