@@ -12,6 +12,12 @@ import time
 import psycopg2
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+SCHEDULER_TZ = ZoneInfo(os.getenv("SCHEDULER_TIMEZONE", "Africa/Lagos"))
+
+def local_now():
+    return datetime.now(SCHEDULER_TZ)
 
 SCRIPT_DIR = Path(__file__).parent
 PROJECT_DIR = SCRIPT_DIR.parent
@@ -80,7 +86,7 @@ def get_videos_to_post(limit, cooldown_days):
     conn = get_db_connection()
     cur = conn.cursor()
     
-    cooldown_date = datetime.now() - timedelta(days=cooldown_days)
+    cooldown_date = local_now().replace(tzinfo=None) - timedelta(days=cooldown_days)
     
     cur.execute("""
         SELECT id, filename FROM video_vault 
@@ -141,20 +147,23 @@ def scheduler_is_due(settings):
                 SELECT COUNT(*), MAX(last_posted_at),
                        (SELECT COUNT(*) FROM video_vault WHERE status = 'queued')
                 FROM video_vault
-                WHERE last_posted_at >= date_trunc('day', NOW())
-            """)
+                WHERE last_posted_at >= date_trunc('day', timezone(%s, NOW()))
+            """, (SCHEDULER_TZ.key,))
             count_today, last_upload, queued_count = cur.fetchone()
         if int(queued_count or 0) > 0:
             print("A Short is already queued and awaiting upload confirmation", flush=True)
             return False
-        if datetime.now().hour < int(settings.get("post_time_hour", 12)):
+        if local_now().hour < int(settings.get("post_time_hour", 12)):
             print("Waiting for the configured daily start hour", flush=True)
             return False
         if int(count_today or 0) >= int(settings["posts_per_day"]):
             print("Daily successful-upload limit reached", flush=True)
             return False
         interval = max(1, int(settings.get("interval_minutes", 20)))
-        if last_upload and datetime.now(last_upload.tzinfo) < last_upload + timedelta(minutes=interval):
+        current_time = local_now()
+        if last_upload and last_upload.tzinfo is None:
+            current_time = current_time.replace(tzinfo=None)
+        if last_upload and current_time < last_upload + timedelta(minutes=interval):
             print("Waiting for the next scheduled interval", flush=True)
             return False
         return True
@@ -167,7 +176,7 @@ def reset_cooldowns():
     cur = conn.cursor()
     
     settings = get_scheduler_settings()
-    cooldown_date = datetime.now() - timedelta(days=settings["cooldown_days"])
+    cooldown_date = local_now().replace(tzinfo=None) - timedelta(days=settings["cooldown_days"])
     
     cur.execute("""
         UPDATE video_vault 
