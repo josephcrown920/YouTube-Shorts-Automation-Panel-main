@@ -4,3 +4,7 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+
+# Local OAuth credentials and tokens must never be committed
+automation/token.json
+automation/google_credentials.json
