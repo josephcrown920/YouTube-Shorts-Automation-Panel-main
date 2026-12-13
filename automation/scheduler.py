@@ -113,9 +113,11 @@ def copy_to_raw_videos(filename):
     dest = RAW_VIDEOS / filename
     if not source.is_file() or source.stat().st_size <= 0:
         return False
-    if dest.exists():
+    if dest.exists() and dest.stat().st_size > 0:
         print(f"Already present in processing queue: {filename}")
         return True
+    if dest.exists():
+        dest.unlink()
     temporary = dest.with_name(dest.name + ".queueing")
     try:
         shutil.copy2(source, temporary)
