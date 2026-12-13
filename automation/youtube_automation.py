@@ -223,6 +223,8 @@ def process_video(filepath):
     """Prepare a vertical 9:16 YouTube Short, capped at three minutes."""
     clip = None
     final_clip = None
+    resized = None
+    vertical = None
     try:
         clip = VideoFileClip(filepath)
         if not clip.duration or clip.duration <= 0:
@@ -257,6 +259,12 @@ def process_video(filepath):
         print(f"Error processing video {filepath}: {e}", flush=True)
         return None
     finally:
+        if vertical is not None:
+            try: vertical.close()
+            except Exception: pass
+        if resized is not None:
+            try: resized.close()
+            except Exception: pass
         if final_clip is not None and final_clip is not clip:
             try: final_clip.close()
             except Exception: pass
