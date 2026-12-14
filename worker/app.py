@@ -37,7 +37,8 @@ SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
 ]
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")\nSUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
 SERVICE_TOKEN = os.getenv("AURORA_SHORTS_SERVICE_TOKEN", "")
 TOKEN_ENCRYPTION_KEY = os.getenv("SHORTS_TOKEN_ENCRYPTION_KEY", "")
 GOOGLE_CLIENT_JSON = os.getenv("GOOGLE_CLIENT_JSON", "")
