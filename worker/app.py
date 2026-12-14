@@ -274,6 +274,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Aurora YouTube Shorts Worker", version="1.0.0", lifespan=lifespan)
 
+@app.exception_handler(HTTPException)
+async def http_error_handler(request, exc: HTTPException):
+    return __import__("fastapi").responses.JSONResponse(
+        status_code=exc.status_code,
+        content={"error": str(exc.detail)},
+        headers=exc.headers,
+    )
+
 class ApproveRequest(BaseModel):
     privacy: str = Field(default="private", pattern="^(private|unlisted|public)$")
     scheduled_for: datetime | None = None
