@@ -294,7 +294,47 @@ async def lifespan(app: FastAPI):
     except asyncio.CancelledError:
         pass
 
+class UploadBodyTooLarge(Exception):
+    pass
+
+
+class UploadSizeLimitMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("path") != "/v1/uploads" or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
+        headers = {key.decode().lower(): value.decode() for key, value in scope.get("headers", [])}
+        max_body = MAX_UPLOAD_BYTES + 1024 * 1024
+        try:
+            if int(headers.get("content-length", "0")) > max_body:
+                response = JSONResponse({"error": "Video exceeds the configured upload limit"}, status_code=413)
+                await response(scope, receive, send)
+                return
+        except ValueError:
+            pass
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > max_body:
+                    raise UploadBodyTooLarge()
+            return message
+
+        try:
+            await self.app(scope, limited_receive, send)
+        except UploadBodyTooLarge:
+            response = JSONResponse({"error": "Video exceeds the configured upload limit"}, status_code=413)
+            await response(scope, receive, send)
+
+
 app = FastAPI(title="Aurora YouTube Shorts Worker", version="1.0.0", lifespan=lifespan)
+app.add_middleware(UploadSizeLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
