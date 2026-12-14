@@ -243,13 +243,14 @@ def process_and_publish(job: dict[str, Any]) -> None:
         # Keep failed source files so a retry can be approved; remove only after success.
         with db() as conn:
             result = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
-        if result and result["status"] == "published":
-            source.unlink(missing_ok=True)
+        if result and result["status"] in ("published", "failed"):
             output.unlink(missing_ok=True)
             try:
                 output.parent.rmdir()
             except OSError:
                 pass
+        if result and result["status"] == "published":
+            source.unlink(missing_ok=True)
 
 def claim_job() -> dict[str, Any] | None:
     with db() as conn:
@@ -282,10 +283,19 @@ async def worker_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    # A process restart safely requeues interrupted jobs; upload IDs are only written on confirmed success.
+    # Never auto-requeue a publish interrupted mid-request: YouTube may already have accepted it.
+    # Mark it failed for manual channel verification before the owner explicitly retries.
     with db() as conn:
-        conn.execute("UPDATE jobs SET status='queued', error='Recovered after worker restart', updated_at=? WHERE status='processing'",
+        interrupted = conn.execute("SELECT id,user_id FROM jobs WHERE status='processing'").fetchall()
+        conn.execute("UPDATE jobs SET status='failed', error='Worker restarted during publishing. Check YouTube before retrying to avoid a duplicate.', updated_at=? WHERE status='processing'",
                      (now_iso(),))
+    for row in interrupted:
+        output = OUTPUT_DIR / row["user_id"] / f"{row['id']}.mp4"
+        output.unlink(missing_ok=True)
+        try:
+            output.parent.rmdir()
+        except OSError:
+            pass
     task = asyncio.create_task(worker_loop())
     yield
     task.cancel()
