@@ -47,7 +47,7 @@ GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
 AURORA_RETURN_URL = os.getenv("AURORA_SHORTS_RETURN_URL", "")
 SCHEDULER_TIMEZONE = os.getenv("SCHEDULER_TIMEZONE", "Africa/Lagos")
 ALLOWED_ORIGINS = [value.strip() for value in os.getenv("AURORA_ALLOWED_ORIGINS", "https://aurora-performance-studio.lovable.app,https://auroraperformancestudio.com").split(",") if value.strip()]
-MAX_CONCURRENT_JOBS = max(1, int(os.getenv("SHORTS_MAX_CONCURRENT_JOBS", "1")))
+JWKS_CLIENT = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json") if SUPABASE_URL else None
 
 for folder in (DATA_DIR, UPLOAD_DIR, OUTPUT_DIR):
     folder.mkdir(parents=True, exist_ok=True)
@@ -82,12 +82,15 @@ def init_db() -> None:
           output_path TEXT, filename TEXT NOT NULL, title TEXT NOT NULL,
           description TEXT NOT NULL DEFAULT '', privacy TEXT NOT NULL DEFAULT 'private',
           status TEXT NOT NULL, scheduled_for TEXT, youtube_id TEXT, error TEXT,
-          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, approved_at TEXT, content_sha256 TEXT
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, approved_at TEXT, content_sha256 TEXT,
+          category_id TEXT NOT NULL DEFAULT '10'
         );
         """)
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
         if "content_sha256" not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN content_sha256 TEXT")
+        if "category_id" not in columns:
+            conn.execute("ALTER TABLE jobs ADD COLUMN category_id TEXT NOT NULL DEFAULT '10'")
         conn.executescript("""
         CREATE INDEX IF NOT EXISTS jobs_user_created ON jobs(user_id, created_at DESC);
         CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(status, scheduled_for, created_at);
@@ -130,8 +133,9 @@ def require_user(
                 raise ValueError("Legacy Supabase JWT secret is not configured")
             signing_key = SUPABASE_JWT_SECRET
         elif algorithm in ("ES256", "RS256"):
-            jwks = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
-            signing_key = jwks.get_signing_key_from_jwt(token).key
+            if not JWKS_CLIENT:
+                raise ValueError("Supabase JWKS URL is not configured")
+            signing_key = JWKS_CLIENT.get_signing_key_from_jwt(token).key
         else:
             raise ValueError("Unsupported Supabase JWT algorithm")
         claims = jwt.decode(
@@ -197,7 +201,7 @@ def now_iso() -> str:
 def public_job(row: sqlite3.Row) -> dict[str, Any]:
     return {key: row[key] for key in (
         "id", "filename", "title", "description", "privacy", "status",
-        "scheduled_for", "youtube_id", "error", "created_at", "updated_at"
+        "scheduled_for", "youtube_id", "error", "created_at", "updated_at", "category_id"
     )}
 
 def process_and_publish(job: dict[str, Any]) -> None:
@@ -219,7 +223,7 @@ def process_and_publish(job: dict[str, Any]) -> None:
         request = yt.videos().insert(
             part="snippet,status",
             body={
-                "snippet": {"title": job["title"][:100], "description": job["description"][:5000], "categoryId": "10"},
+                "snippet": {"title": job["title"][:100], "description": job["description"][:5000], "categoryId": job.get("category_id") or "10"},
                 "status": {"privacyStatus": job["privacy"]},
             },
             media_body=MediaFileUpload(str(output), mimetype="video/mp4", resumable=True, chunksize=8 * 1024 * 1024),
@@ -229,8 +233,8 @@ def process_and_publish(job: dict[str, Any]) -> None:
         if not video_id:
             raise RuntimeError("YouTube did not return a video ID")
         with db() as conn:
-            conn.execute("UPDATE jobs SET status='published', youtube_id=?, error=NULL, output_path=?, updated_at=? WHERE id=? AND status='processing'",
-                         (video_id, str(output), now_iso(), job_id))
+            conn.execute("UPDATE jobs SET status='published', youtube_id=?, error=NULL, output_path=NULL, updated_at=? WHERE id=? AND status='processing'",
+                         (video_id, now_iso(), job_id))
     except Exception as exc:
         with db() as conn:
             conn.execute("UPDATE jobs SET status='failed', error=?, updated_at=? WHERE id=? AND status='processing'",
@@ -241,6 +245,11 @@ def process_and_publish(job: dict[str, Any]) -> None:
             result = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
         if result and result["status"] == "published":
             source.unlink(missing_ok=True)
+            output.unlink(missing_ok=True)
+            try:
+                output.parent.rmdir()
+            except OSError:
+                pass
 
 def claim_job() -> dict[str, Any] | None:
     with db() as conn:
@@ -372,11 +381,17 @@ async def upload_video(
     file: UploadFile = File(...),
     title: str = Form(..., min_length=1, max_length=100),
     description: str = Form(default="", max_length=5000),
+    category_id: str = Form(default="10", min_length=1, max_length=3),
     user_id: str = Depends(require_user),
 ):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(415, "Upload an MP4, MOV, M4V, MKV or WebM video")
+    clean_title = title.strip()
+    if not clean_title:
+        raise HTTPException(400, "A non-empty YouTube title is required")
+    if not category_id.isdigit():
+        raise HTTPException(400, "YouTube category ID must be numeric")
     job_id = str(uuid.uuid4())
     user_dir = UPLOAD_DIR / user_id
     user_dir.mkdir(parents=True, exist_ok=True)
@@ -404,9 +419,9 @@ async def upload_video(
             if duplicate:
                 raise HTTPException(409, "This video was already queued or published in the last 14 days")
             conn.execute(
-                """INSERT INTO jobs(id,user_id,source_path,filename,title,description,privacy,status,created_at,updated_at,content_sha256)
-                VALUES(?,?,?,?,?,?, 'private','awaiting_approval',?,?,?)""",
-                (job_id, user_id, str(destination), Path(file.filename or "video").name, title.strip(), description.strip(), now_iso(), now_iso(), content_hash),
+                """INSERT INTO jobs(id,user_id,source_path,filename,title,description,privacy,status,created_at,updated_at,content_sha256,category_id)
+                VALUES(?,?,?,?,?,?, 'private','awaiting_approval',?,?,?,?)""",
+                (job_id, user_id, str(destination), Path(file.filename or "video").name, clean_title, description.strip(), now_iso(), now_iso(), content_hash, category_id),
             )
         return {"jobId": job_id, "status": "awaiting_approval", "filename": Path(file.filename or "video").name}
     except Exception:
