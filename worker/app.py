@@ -46,7 +46,7 @@ GOOGLE_CLIENT_JSON = os.getenv("GOOGLE_CLIENT_JSON", "")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
 AURORA_RETURN_URL = os.getenv("AURORA_SHORTS_RETURN_URL", "")
 SCHEDULER_TIMEZONE = os.getenv("SCHEDULER_TIMEZONE", "Africa/Lagos")
-ALLOWED_ORIGINS = [value.strip() for value in os.getenv("AURORA_ALLOWED_ORIGINS", "https://auroraperformancestudio.lovable.app,https://auroraperformancestudio.com").split(",") if value.strip()]
+ALLOWED_ORIGINS = [value.strip() for value in os.getenv("AURORA_ALLOWED_ORIGINS", "https://aurora-performance-studio.lovable.app,https://auroraperformancestudio.com").split(",") if value.strip()]
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("SHORTS_MAX_CONCURRENT_JOBS", "1")))
 
 for folder in (DATA_DIR, UPLOAD_DIR, OUTPUT_DIR):
@@ -320,7 +320,7 @@ def status(user_id: str = Depends(require_user)):
         counts = conn.execute("SELECT status, COUNT(*) AS count FROM jobs WHERE user_id=? GROUP BY status", (user_id,)).fetchall()
     by_status = {row["status"]: row["count"] for row in counts}
     return {
-        "ok": True, "channel": ({"id": account["channel_id"], "title": account["channel_title"]} if account else None),
+        "ok": True, "connected": bool(account), "channel": ({"id": account["channel_id"], "title": account["channel_title"]} if account else None),
         "queue": {"queued": by_status.get("queued", 0) + by_status.get("awaiting_approval", 0),
                   "processing": by_status.get("processing", 0), "failed": by_status.get("failed", 0),
                   "published": by_status.get("published", 0)},
