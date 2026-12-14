@@ -20,9 +20,9 @@ This is the persistent media/publishing service used by Aurora and the future An
 6. Persist the `/data` volume and back it up. Do not deploy with ephemeral storage.
 
 ## API
-All `/v1/*` endpoints require both:
-- `Authorization: Bearer <signed-in Aurora Supabase access token>`
-- `x-aurora-service-token: <private shared service secret>`
+All `/v1/*` endpoints require a signed-in Aurora Supabase access token. Requests proxied by Aurora also require `x-aurora-service-token`. Direct browser uploads use the same signed-in JWT without the private service secret; CORS and the worker's origin allowlist restrict browser origins. Native Android requests are authenticated by the JWT and do not receive the service secret.
+
+Large video files upload directly to the worker host, not through Aurora's Cloudflare request handler, avoiding its request-body limits. Aurora exposes the authenticated worker origin at `GET /api/shorts/upload-target`.
 
 - `GET /v1/status`
 - `POST /v1/oauth/start` → returns Google authorization URL
