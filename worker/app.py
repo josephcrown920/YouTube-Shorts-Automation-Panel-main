@@ -17,8 +17,9 @@ from typing import Any
 import jwt
 import requests
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.middleware.cors import CORSMiddleware
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -45,6 +46,7 @@ GOOGLE_CLIENT_JSON = os.getenv("GOOGLE_CLIENT_JSON", "")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
 AURORA_RETURN_URL = os.getenv("AURORA_SHORTS_RETURN_URL", "")
 SCHEDULER_TIMEZONE = os.getenv("SCHEDULER_TIMEZONE", "Africa/Lagos")
+ALLOWED_ORIGINS = [value.strip() for value in os.getenv("AURORA_ALLOWED_ORIGINS", "https://auroraperformancestudio.lovable.app,https://auroraperformancestudio.com").split(",") if value.strip()]
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("SHORTS_MAX_CONCURRENT_JOBS", "1")))
 
 for folder in (DATA_DIR, UPLOAD_DIR, OUTPUT_DIR):
@@ -106,9 +108,18 @@ def decrypt_credentials(value: str) -> dict[str, Any]:
     raw = base64.urlsafe_b64decode(value)
     return json.loads(AESGCM(key).decrypt(raw[:12], raw[12:], None))
 
-def require_user(authorization: str | None = Header(default=None), service_token: str | None = Header(default=None, alias="x-aurora-service-token")) -> str:
-    if not SERVICE_TOKEN or not secrets.compare_digest(service_token or "", SERVICE_TOKEN):
-        raise HTTPException(401, "Invalid Aurora service credential")
+def require_user(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    service_token: str | None = Header(default=None, alias="x-aurora-service-token"),
+) -> str:
+    if service_token:
+        if not SERVICE_TOKEN or not secrets.compare_digest(service_token, SERVICE_TOKEN):
+            raise HTTPException(401, "Invalid Aurora service credential")
+    else:
+        origin = request.headers.get("origin")
+        if origin and origin not in ALLOWED_ORIGINS:
+            raise HTTPException(403, "Origin is not allowed to access the Shorts worker")
     if not SUPABASE_URL or not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Aurora sign-in required")
     token = authorization[7:]
@@ -275,6 +286,13 @@ async def lifespan(app: FastAPI):
         pass
 
 app = FastAPI(title="Aurora YouTube Shorts Worker", version="1.0.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "x-aurora-service-token"],
+)
 
 @app.exception_handler(HTTPException)
 async def http_error_handler(request, exc: HTTPException):
