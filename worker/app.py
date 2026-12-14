@@ -280,9 +280,7 @@ async def worker_loop() -> None:
             print(f"Shorts worker cycle error: {exc}", flush=True)
         await asyncio.sleep(3)
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    init_db()
+def recover_interrupted_jobs() -> None:
     # Never auto-requeue a publish interrupted mid-request: YouTube may already have accepted it.
     # Mark it failed for manual channel verification before the owner explicitly retries.
     with db() as conn:
@@ -296,6 +294,12 @@ async def lifespan(app: FastAPI):
             output.parent.rmdir()
         except OSError:
             pass
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    recover_interrupted_jobs()
     task = asyncio.create_task(worker_loop())
     yield
     task.cancel()
