@@ -11,6 +11,7 @@ import path from "path";
 import fs from "fs";
 import multer from "multer";
 import { spawn, ChildProcess } from "child_process";
+import { timingSafeEqual } from "node:crypto";
 
 let automationProcess: ChildProcess | null = null;
 let automationStatus: "stopped" | "running" | "error" = "stopped";
@@ -129,6 +130,37 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   } catch (error) {
     console.error("Could not resume scheduled Shorts workers:", error);
   }
+
+  // Private, read-only status surface for Aurora Dot. Publishing controls are intentionally excluded.
+  app.get("/api/dot/status", async (req, res) => {
+    const expected = process.env.DOT_INTEGRATION_TOKEN || "";
+    const authorization = req.headers.authorization || "";
+    const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    const a = Buffer.from(supplied);
+    const b = Buffer.from(expected);
+    if (!expected || a.length !== b.length || !timingSafeEqual(a, b)) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    try {
+      const saved = await db.select().from(schedulerSettings).limit(1);
+      const rawVideosDir = path.resolve(process.cwd(), "Raw_Videos");
+      const queueCount = fs.existsSync(rawVideosDir)
+        ? fs.readdirSync(rawVideosDir).filter(name => /\.(mp4|mov|avi|mkv)$/i.test(name) && fs.statSync(path.join(rawVideosDir, name)).isFile() && fs.statSync(path.join(rawVideosDir, name)).size > 0).length
+        : 0;
+      return res.json({
+        service: "youtube-shorts-automation",
+        connected: true,
+        youtubeTokenConfigured: fs.existsSync(youtubeTokenPath()),
+        automationStatus,
+        schedulerStatus,
+        schedulerEnabled: Boolean(saved[0]?.isEnabled),
+        queueCount,
+        checkedAt: new Date().toISOString(),
+      });
+    } catch {
+      return res.status(503).json({ error: "Shorts status is temporarily unavailable." });
+    }
+  });
 
   // Mobile Upload Endpoint
   app.post("/api/upload", upload.single("video"), (req: MulterRequest, res: Response) => {
