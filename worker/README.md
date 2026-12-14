@@ -9,7 +9,7 @@ This is the persistent media/publishing service used by Aurora and the future An
 - Resumable YouTube uploads, 9:16 FFmpeg processing, three-minute maximum duration.
 - Preview/approval gate: new uploads are `awaiting_approval`; nothing is published until the owner approves the job and chooses privacy.
 - Private is the default visibility. Public/unlisted publishing requires explicit approval.
-- Worker recovers interrupted processing jobs after restart. Only a confirmed YouTube video ID marks a job published.
+- Worker marks interrupted publishing jobs as failed for manual channel verification rather than automatically requeueing a potentially accepted upload. Only a confirmed YouTube video ID marks a job published. Successful output files are deleted after upload to preserve disk space.
 
 ## Run locally
 1. Copy `.env.example` to `.env` and fill the required values.
