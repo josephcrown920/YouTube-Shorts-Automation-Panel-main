@@ -5,7 +5,7 @@ on:
       - "worker/**"
       - ".github/workflows/shorts-worker.yml"
   push:
-    branches: [feature/aurora-worker-service]
+    branches: [feature/aurora-worker-service, feature/aurora-shorts-worker-main]
     paths:
       - "worker/**"
       - ".github/workflows/shorts-worker.yml"
