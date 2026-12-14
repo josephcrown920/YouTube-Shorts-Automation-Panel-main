@@ -18,7 +18,7 @@ import jwt
 import requests
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -224,10 +224,11 @@ def process_and_publish(job: dict[str, Any]) -> None:
             conn.execute("UPDATE jobs SET status='failed', error=?, updated_at=? WHERE id=? AND status='processing'",
                          (str(exc)[:1000], now_iso(), job_id))
     finally:
-        try:
+        # Keep failed source files so a retry can be approved; remove only after success.
+        with db() as conn:
+            result = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if result and result["status"] == "published":
             source.unlink(missing_ok=True)
-        except Exception:
-            pass
 
 def claim_job() -> dict[str, Any] | None:
     with db() as conn:
@@ -276,7 +277,7 @@ app = FastAPI(title="Aurora YouTube Shorts Worker", version="1.0.0", lifespan=li
 
 @app.exception_handler(HTTPException)
 async def http_error_handler(request, exc: HTTPException):
-    return __import__("fastapi").responses.JSONResponse(
+    return JSONResponse(
         status_code=exc.status_code,
         content={"error": str(exc.detail)},
         headers=exc.headers,
