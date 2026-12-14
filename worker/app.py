@@ -49,12 +49,20 @@ MAX_CONCURRENT_JOBS = max(1, int(os.getenv("SHORTS_MAX_CONCURRENT_JOBS", "1")))
 for folder in (DATA_DIR, UPLOAD_DIR, OUTPUT_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
-def db() -> sqlite3.Connection:
+@contextmanager
+def db():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 def init_db() -> None:
     with db() as conn:
@@ -104,10 +112,18 @@ def require_user(authorization: str | None = Header(default=None), service_token
         raise HTTPException(401, "Aurora sign-in required")
     token = authorization[7:]
     try:
-        jwks = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
-        signing_key = jwks.get_signing_key_from_jwt(token)
+        algorithm = jwt.get_unverified_header(token).get("alg")
+        if algorithm == "HS256":
+            if not SUPABASE_JWT_SECRET:
+                raise ValueError("Legacy Supabase JWT secret is not configured")
+            signing_key = SUPABASE_JWT_SECRET
+        elif algorithm in ("ES256", "RS256"):
+            jwks = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
+            signing_key = jwks.get_signing_key_from_jwt(token).key
+        else:
+            raise ValueError("Unsupported Supabase JWT algorithm")
         claims = jwt.decode(
-            token, signing_key.key, algorithms=["ES256", "RS256"],
+            token, signing_key, algorithms=[algorithm],
             audience="authenticated",
             issuer=f"{SUPABASE_URL}/auth/v1",
             options={"require": ["sub", "exp", "iss", "aud"]},
