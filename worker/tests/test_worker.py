@@ -1,8 +1,11 @@
 import base64
 import secrets
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fastapi import HTTPException
 from worker import app as worker
