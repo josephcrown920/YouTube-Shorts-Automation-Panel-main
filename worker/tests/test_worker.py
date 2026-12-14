@@ -69,6 +69,39 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(Exception):
             worker.ApproveRequest(privacy="friends")
 
+    def test_restart_does_not_auto_republish_interrupted_job(self):
+        now = worker.now_iso()
+        source = worker.UPLOAD_DIR / "user-a" / "interrupted.mp4"
+        output = worker.OUTPUT_DIR / "user-a" / "interrupted.mp4"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(b"source")
+        output.write_bytes(b"processed")
+        with worker.db() as conn:
+            conn.execute(
+                """INSERT INTO jobs(id,user_id,source_path,filename,title,status,created_at,updated_at)
+                VALUES('interrupted','user-a',?,'interrupted.mp4','Short','processing',?,?)""",
+                (str(source), now, now),
+            )
+        worker.recover_interrupted_jobs()
+        with worker.db() as conn:
+            row = conn.execute("SELECT status,error FROM jobs WHERE id='interrupted'").fetchone()
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("Check YouTube", row["error"])
+        self.assertTrue(source.exists())
+        self.assertFalse(output.exists())
+
+    def test_job_category_defaults_to_music(self):
+        now = worker.now_iso()
+        with worker.db() as conn:
+            conn.execute(
+                """INSERT INTO jobs(id,user_id,source_path,filename,title,status,created_at,updated_at)
+                VALUES('category','user-a','/tmp/a.mp4','a.mp4','A','awaiting_approval',?,?)""",
+                (now, now),
+            )
+            row = conn.execute("SELECT category_id FROM jobs WHERE id='category'").fetchone()
+        self.assertEqual(row["category_id"], "10")
+
 
 if __name__ == "__main__":
     unittest.main()
