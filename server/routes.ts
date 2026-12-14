@@ -145,7 +145,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const saved = await db.select().from(schedulerSettings).limit(1);
       const rawVideosDir = path.resolve(process.cwd(), "Raw_Videos");
       const queueCount = fs.existsSync(rawVideosDir)
-        ? fs.readdirSync(rawVideosDir).filter(name => /\\.(mp4|mov|avi|mkv)$/i.test(name) && fs.statSync(path.join(rawVideosDir, name)).isFile() && fs.statSync(path.join(rawVideosDir, name)).size > 0).length
+        ? fs.readdirSync(rawVideosDir).filter(name => /\.(mp4|mov|avi|mkv)$/i.test(name) && fs.statSync(path.join(rawVideosDir, name)).isFile() && fs.statSync(path.join(rawVideosDir, name)).size > 0).length
         : 0;
       return res.json({
         service: "youtube-shorts-automation",
