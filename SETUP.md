@@ -1,138 +1,81 @@
-# YouTube Shorts Automation Engine - Setup Guide
+# YouTube Shorts Automation — Setup and Operations
 
-## Overview
-This is a full-stack automation system that:
-- Monitors a folder for video uploads
-- Processes videos using MoviePy (trim to 60s for shorts)
-- Generates AI-powered titles and descriptions using OpenAI
-- Automatically uploads to YouTube using Google APIs
+## What the pipeline does
 
-## Prerequisites
+1. Accepts MP4, MOV, AVI, and MKV files into `Raw_Videos/` or the Video Vault.
+2. Waits for file copies to finish, then creates a centered 9:16 vertical version at 1080×1920.
+3. Trims videos to a maximum of three minutes, preserving audio.
+4. Generates a title and description from channel branding (OpenAI is optional; fallback metadata is used without a key).
+5. Uploads to YouTube using the connected OAuth account.
+6. Records confirmed YouTube IDs and engagement metrics in the CSV history and dashboard database.
+7. When the scheduler is enabled, queues one clip at a time, applies the configured start hour, interval, daily cap, and cooldown, and marks a clip posted only after YouTube returns a video ID.
 
-### 1. Google OAuth Setup
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a new project named "YouTube Shorts Automation"
-3. Enable the **YouTube Data API v3**
-4. Create an OAuth 2.0 Desktop Application credential
-5. Download the JSON file and save the content
+## Required deployment configuration
 
-### 2. OpenAI API Key
-1. Go to [OpenAI API Keys](https://platform.openai.com/api-keys)
-2. Create a new API key
-3. Keep this safe - it will be used for title generation
+Set these as private deployment secrets/environment variables. Do not commit credentials.
 
-## Installation
+- `DATABASE_URL`: PostgreSQL connection string.
+- `SESSION_SECRET`: long random session secret.
+- `GOOGLE_CREDENTIALS_JSON`: complete Google OAuth client JSON from Google Cloud Console.
+- `YOUTUBE_TOKEN_FILE`: optional path for the OAuth token file. Default is `automation/token.json`; keep this path on persistent private storage.
+- `SCHEDULER_TIMEZONE`: defaults to `Africa/Lagos`.
 
-### Step 1: Add Environment Variables
-In your Replit project, go to **Secrets** (left sidebar) and add:
+Optional:
+- `OPENAI_API_KEY` or `AI_INTEGRATIONS_OPENAI_API_KEY` for AI-generated titles/descriptions.
+- `AI_INTEGRATIONS_OPENAI_BASE_URL` if using an OpenAI-compatible endpoint.
+- `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` for upload notifications.
 
-```
-GOOGLE_CREDENTIALS_JSON = (paste the entire JSON content from Google)
-OPENAI_API_KEY = sk-...
-```
+## Install and build
 
-### Step 2: Create Video Folder
-In your project root, create a folder called `Raw_Videos`:
+Use Node.js 20+, Python 3.11+, and FFmpeg.
+
 ```bash
-mkdir -p Raw_Videos
+npm ci
+python -m pip install .
+npm run check
+npm run build
 ```
 
-### Step 3: Start the Automation
-1. Open the application in your browser
-2. Navigate to the "Automation Control Panel"
-3. Click "Start Automation"
-4. The system will begin monitoring the Raw_Videos folder
+The database schema is managed with Drizzle. If provisioning a new database, run:
 
-## Usage
-
-### Uploading Videos
-1. Copy video files (MP4, MOV, AVI, MKV) to the `Raw_Videos` folder
-2. The automation will:
-   - Detect the new video
-   - Process it (trim to 60 seconds)
-   - Generate a title using AI
-   - Upload to your YouTube channel
-   - Track it in the database
-
-### Output
-- **Processed videos** are saved to: `AI_Processed/Clips/`
-- **Metadata** is saved to: `AI_Processed/Metadata_CSV/shorts_data.csv`
-- **Logs** are printed to the console
-
-## Project Structure
-
-```
-.
-├── automation/
-│   ├── youtube_automation.py      # Main automation script
-│   └── google_credentials.json    # Auto-generated from env var
-├── server/
-│   ├── automation.ts              # Backend automation manager
-│   ├── routes.ts                  # API endpoints
-│   └── index.ts                   # Express server
-├── client/
-│   └── src/pages/
-│       ├── automation.tsx         # Control panel UI
-│       └── home.tsx               # Setup guide UI
-├── Raw_Videos/                    # Drop videos here
-├── AI_Processed/
-│   ├── Clips/                     # Processed videos
-│   └── Metadata_CSV/
-│       └── shorts_data.csv        # Upload tracking
-└── automation.ts                  # Typescript bridge
+```bash
+npm run db:push
 ```
 
-## API Endpoints
+## Connect YouTube
 
-### Automation Control
-- `GET /api/automation/status` - Get current automation status
-- `POST /api/automation/start` - Start the automation
-- `POST /api/automation/stop` - Stop the automation
+1. Enable YouTube Data API v3 in Google Cloud Console.
+2. Create an OAuth 2.0 client and store its JSON in `GOOGLE_CREDENTIALS_JSON`.
+3. Open the app's **YouTube Connect** page and complete the authorization-code flow.
+4. The app writes the resulting token to `YOUTUBE_TOKEN_FILE` with owner-only file permissions.
+5. Keep that token file on a persistent, private volume. If it is lost, reconnect the channel.
 
-### Data
-- `GET /api/shorts` - List all uploaded shorts
+The app no longer stores OAuth client JSON or token files in Git. The OAuth token file is ignored by `.gitignore`.
 
-## Troubleshooting
+## Run the automation
 
-### "Google credentials not configured"
-- Check that `GOOGLE_CREDENTIALS_JSON` is set in Secrets
-- Verify it's valid JSON from Google Cloud Console
+- Upload individual clips to the queue or place them in `Raw_Videos/`.
+- Add scheduled clips to `Video_Vault/`.
+- Connect YouTube before enabling automatic posting.
+- In **Scheduler Settings**, choose the daily start hour (Nigeria time by default), posts per day, interval, and cooldown, then enable the scheduler.
+- Enabling the scheduler starts the scheduler and upload worker. On app startup, they resume if scheduling remains enabled and the YouTube token file is present.
+- **Run Scheduler Now** queues one eligible clip immediately, subject to the scheduler's enabled state and cooldown rules.
 
-### "OpenAI API key not found"
-- Set `OPENAI_API_KEY` in Secrets
-- Ensure it starts with `sk-`
+The worker stores source clips in `Raw_Videos/`, processed vertical clips in `AI_Processed/Clips/`, and upload history in `AI_Processed/Metadata_CSV/shorts_data.csv`.
 
-### Videos not being detected
-- Check that videos are in the `Raw_Videos` folder
-- Verify file extensions are: `.mp4`, `.mov`, `.avi`, or `.mkv`
-- Check the browser console and server logs for errors
+## Hosting requirements
 
-### Upload fails
-- Verify your YouTube channel is authorized
-- Check that the video is less than 60 seconds
-- Ensure you're not hitting YouTube's rate limits
+The web server must be allowed to run long-lived Python child processes, and the token file plus video folders must be on persistent storage. Scale-to-zero/autoscale deployments may stop background workers or discard local files when idle or when an instance is replaced. For reliable scheduled posting, use an always-on deployment with persistent disk, or run the two Python workers as dedicated always-on worker processes:
 
-## Features
+```bash
+python -u automation/youtube_automation.py
+python -u automation/scheduler.py daemon
+```
 
-✅ Automatic video file detection  
-✅ Video processing and trimming  
-✅ AI-generated titles and descriptions  
-✅ YouTube Shorts upload  
-✅ Metadata tracking in CSV  
-✅ Web-based control panel  
-✅ Real-time status monitoring  
+The scheduler status endpoint is `GET /api/scheduler/status`; worker status and recent logs are available at `GET /api/automation/status`.
 
-## Security Notes
+## Security
 
-- Never commit your Google credentials or API keys to version control
-- Use Replit Secrets to store sensitive information
-- The automation runs in a controlled environment within your Replit project
-- Credentials are never logged or exposed in the UI
-
-## Support
-
-For issues or questions, check:
-1. Environment variables are set correctly in Secrets
-2. Google OAuth app is properly configured
-3. YouTube channel allows third-party uploads
-4. OpenAI account has available credits
+- Never commit `automation/token.json`, `automation/google_credentials.json`, or OAuth client secrets.
+- Keep `GOOGLE_CREDENTIALS_JSON` and `YOUTUBE_TOKEN_FILE` private.
+- If OAuth material was ever committed, deleting it from the current branch is not enough: revoke the exposed refresh token, rotate the Google OAuth client secret, and purge the credential blobs from Git history before making the repository public or sharing it.

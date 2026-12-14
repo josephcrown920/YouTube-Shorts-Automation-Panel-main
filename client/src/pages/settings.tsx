@@ -339,10 +339,10 @@ export default function SettingsPage() {
         <CardContent className="text-gray-400 space-y-2 text-sm">
           <p>1. <strong className="text-white">Upload videos</strong> to the Video Vault folder (all at once)</p>
           <p>2. <strong className="text-white">Enable the scheduler</strong> and set how many posts per day</p>
-          <p>3. <strong className="text-white">Click "Run Scheduler Now"</strong> or wait for the scheduled time</p>
-          <p>4. <strong className="text-white">Videos are queued</strong> to Raw_Videos for processing</p>
-          <p>5. <strong className="text-white">Start the automation engine</strong> to process and upload</p>
-          <p>6. <strong className="text-white">30-day cooldown</strong> prevents the same video from reposting</p>
+          <p>3. <strong className="text-white">Connect YouTube</strong> before enabling automatic posting</p>
+          <p>4. <strong className="text-white">Enable the scheduler</strong> to start the queue and upload workers automatically</p>
+          <p>5. <strong className="text-white">Uploads are confirmed</strong> before post counts and cooldowns are updated</p>
+          <p>6. <strong className="text-white">Configured interval and cooldown</strong> control posting frequency and repeat uploads</p>
         </CardContent>
       </Card>
     </div>

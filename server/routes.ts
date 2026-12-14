@@ -1,10 +1,11 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { getShortsData } from "./shorts";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { registerStripeRoutes } from "./stripe";
 import { db } from "./db";
-import { users, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
+import { users, shorts, videoVault, schedulerSettings, channelBranding, platformConnections } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
@@ -14,7 +15,86 @@ import { spawn, ChildProcess } from "child_process";
 let automationProcess: ChildProcess | null = null;
 let automationStatus: "stopped" | "running" | "error" = "stopped";
 let automationLogs: string[] = [];
+let automationStopRequested = false;
+let schedulerProcess: ChildProcess | null = null;
+let schedulerStatus: "stopped" | "running" | "error" = "stopped";
 
+function youtubeTokenPath() {
+  return process.env.YOUTUBE_TOKEN_FILE || path.resolve(process.cwd(), "automation/token.json");
+}
+
+function startAutomationWorker() {
+  if (automationProcess && !automationProcess.killed) return;
+  automationStopRequested = false;
+  automationLogs.push("Starting YouTube upload worker...");
+  const child = spawn("python3", ["-u", "automation/youtube_automation.py"], {
+    cwd: process.cwd(),
+    env: { ...process.env, YOUTUBE_TOKEN_FILE: youtubeTokenPath(), PYTHONUNBUFFERED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  automationProcess = child;
+  automationStatus = "running";
+  child.stdout?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean)));
+  child.stderr?.on("data", data => automationLogs.push(...data.toString().split("\n").filter(Boolean).map((line: string) => "[ERROR] " + line)));
+  child.on("error", error => {
+    automationStatus = "error";
+    automationLogs.push("[ERROR] Worker failed to start: " + error.message);
+  });
+  child.on("close", code => {
+    if (automationProcess === child) automationProcess = null;
+    const wasStopped = automationStopRequested;
+    automationStopRequested = false;
+    automationStatus = wasStopped || code === 0 ? "stopped" : "error";
+    automationLogs.push("Upload worker exited with code " + code);
+    if (!wasStopped && schedulerStatus === "running" && fs.existsSync(youtubeTokenPath())) {
+      setTimeout(() => {
+        if (schedulerStatus === "running" && !automationProcess) startAutomationWorker();
+      }, 5000);
+    }
+  });
+}
+
+function startSchedulerDaemon() {
+  if (schedulerProcess && !schedulerProcess.killed) return;
+  const child = spawn("python3", ["-u", "automation/scheduler.py", "daemon"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PYTHONUNBUFFERED: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  schedulerProcess = child;
+  schedulerStatus = "running";
+  child.stdout?.on("data", data => console.log("[Scheduler] " + data.toString()));
+  child.stderr?.on("data", data => console.error("[Scheduler Error] " + data.toString()));
+  child.on("error", error => {
+    schedulerStatus = "error";
+    console.error("Scheduler failed to start:", error);
+  });
+  child.on("error", error => {
+    schedulerStatus = "error";
+    console.error("Scheduler failed:", error);
+  });
+  child.on("close", code => {
+    if (schedulerProcess === child) schedulerProcess = null;
+    const wasStopped = schedulerStatus === "stopped";
+    if (!wasStopped) schedulerStatus = code === 0 ? "stopped" : "error";
+    console.log("Scheduler exited with code", code);
+    if (!wasStopped && code !== 0) {
+      setTimeout(async () => {
+        try {
+          const saved = await db.select().from(schedulerSettings).limit(1);
+          if (saved[0]?.isEnabled && fs.existsSync(youtubeTokenPath()) && !schedulerProcess) startSchedulerDaemon();
+        } catch (error) {
+          console.error("Could not restart scheduler:", error);
+        }
+      }, 5000);
+    }
+  });
+}
+
+function stopSchedulerDaemon() {
+  schedulerStatus = "stopped";
+  if (schedulerProcess && !schedulerProcess.killed) schedulerProcess.kill("SIGTERM");
+}
 interface MulterRequest extends Request {
   file?: Express.Multer.File;
 }
@@ -38,6 +118,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   await setupAuth(app);
   registerAuthRoutes(app);
   registerStripeRoutes(app);
+
+  // Resume scheduled workers after a restart when scheduling was explicitly enabled.
+  try {
+    const saved = await db.select().from(schedulerSettings).limit(1);
+    if (saved[0]?.isEnabled && fs.existsSync(youtubeTokenPath())) {
+      startSchedulerDaemon();
+      startAutomationWorker();
+    }
+  } catch (error) {
+    console.error("Could not resume scheduled Shorts workers:", error);
+  }
+
   // Mobile Upload Endpoint
   app.post("/api/upload", upload.single("video"), (req: MulterRequest, res: Response) => {
     if (!req.file) {
@@ -51,8 +143,43 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   app.get("/api/shorts", async (_req, res) => {
-    const shorts = await storage.getShorts();
-    res.json(shorts);
+    try {
+      const csvRecords = getShortsData();
+      for (const item of csvRecords) {
+        if (!item.youtube_id) continue;
+        const [existing] = await db.select().from(shorts).where(eq(shorts.youtubeId, item.youtube_id)).limit(1);
+        if (existing) {
+          await db.update(shorts).set({
+            title: item.title || existing.title,
+            views: item.views || 0,
+            status: "uploaded",
+          }).where(eq(shorts.id, existing.id));
+        } else {
+          await storage.createShort({
+            filename: item.filename,
+            youtubeId: item.youtube_id,
+            title: item.title || "Untitled",
+            views: item.views || 0,
+            uploadTime: item.upload_time ? new Date(item.upload_time) : new Date(),
+            status: "uploaded",
+          });
+        }
+      }
+      const records = await storage.getShorts();
+      const metricsById = new Map(csvRecords.map(item => [item.youtube_id, item]));
+      res.json(records.map(record => {
+        const metrics = metricsById.get(record.youtubeId || "");
+        return {
+          ...record,
+          views: record.views ?? metrics?.views ?? 0,
+          likes: metrics?.likes ?? 0,
+          comments: metrics?.comments ?? 0,
+        };
+      }));
+    } catch (error) {
+      console.error("Failed to load Shorts history:", error);
+      res.status(500).json({ message: "Failed to load Shorts history" });
+    }
   });
 
   // Get video queue (pending files in Raw_Videos)
@@ -82,8 +209,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/automation/status", (_req, res) => {
     res.json({
       status: automationStatus,
-      logs: automationLogs.slice(-50), // Last 50 log lines
-      pid: automationProcess?.pid || null
+      schedulerStatus,
+      logs: automationLogs.slice(-50),
+      pid: automationProcess?.pid || null,
+      schedulerPid: schedulerProcess?.pid || null
     });
   });
 
@@ -92,34 +221,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (automationProcess && automationStatus === "running") {
       return res.status(400).json({ message: "Automation is already running" });
     }
-
+    if (!fs.existsSync(youtubeTokenPath())) {
+      return res.status(400).json({ message: "Connect YouTube before starting the upload worker." });
+    }
     try {
-      automationLogs = ["Starting automation engine..."];
-      automationProcess = spawn("python3", ["-u", "automation/youtube_automation.py"], {
-        cwd: process.cwd(),
-        env: { ...process.env, PYTHONUNBUFFERED: "1" }
-      });
-
-      automationStatus = "running";
-
-      automationProcess.stdout?.on("data", (data) => {
-        const lines = data.toString().split("\n").filter((l: string) => l.trim());
-        automationLogs.push(...lines);
-        if (automationLogs.length > 200) automationLogs = automationLogs.slice(-100);
-      });
-
-      automationProcess.stderr?.on("data", (data) => {
-        const lines = data.toString().split("\n").filter((l: string) => l.trim());
-        automationLogs.push(...lines.map((l: string) => `[ERROR] ${l}`));
-      });
-
-      automationProcess.on("close", (code) => {
-        automationStatus = code === 0 ? "stopped" : "error";
-        automationLogs.push(`Process exited with code ${code}`);
-        automationProcess = null;
-      });
-
-      res.json({ message: "Automation started", pid: automationProcess.pid });
+      startAutomationWorker();
+      res.json({ message: "Automation started", pid: automationProcess?.pid || null });
     } catch (error) {
       automationStatus = "error";
       res.status(500).json({ message: "Failed to start automation" });
@@ -208,16 +315,15 @@ Respond in this exact JSON format:
   });
 
   // Stop automation
-  app.post("/api/automation/stop", (_req, res) => {
-    if (!automationProcess) {
-      return res.status(400).json({ message: "No automation process running" });
-    }
-
+  app.post("/api/automation/stop", async (_req, res) => {
     try {
-      automationProcess.kill("SIGTERM");
+      stopSchedulerDaemon();
+      await db.update(schedulerSettings).set({ isEnabled: false });
+      automationStopRequested = true;
+      if (automationProcess && !automationProcess.killed) automationProcess.kill("SIGTERM");
       automationStatus = "stopped";
-      automationLogs.push("Automation stopped by user");
-      res.json({ message: "Automation stopped" });
+      automationLogs.push("Automation and scheduler stopped by user");
+      res.json({ message: "Automation and scheduler stopped" });
     } catch (error) {
       res.status(500).json({ message: "Failed to stop automation" });
     }
@@ -231,25 +337,29 @@ Respond in this exact JSON format:
         return res.json({ message: "No CSV file found", synced: 0 });
       }
 
-      const content = fs.readFileSync(csvPath, "utf-8");
-      const lines = content.split("\n").slice(1).filter(l => l.trim()); // Skip header
       let synced = 0;
-
-      for (const line of lines) {
-        const [filename, youtubeId, title, views] = line.split(",");
-        if (filename && youtubeId) {
+      for (const item of getShortsData()) {
+        if (!item.youtube_id) continue;
+        const [existing] = await db.select().from(shorts).where(eq(shorts.youtubeId, item.youtube_id)).limit(1);
+        if (existing) {
+          await db.update(shorts).set({
+            title: item.title || existing.title,
+            views: item.views || 0,
+            status: "uploaded",
+          }).where(eq(shorts.id, existing.id));
+        } else {
           await storage.createShort({
-            filename: filename.trim(),
-            youtubeId: youtubeId.trim(),
-            title: title?.trim() || "Untitled",
-            views: parseInt(views) || 0,
-            status: "uploaded"
+            filename: item.filename,
+            youtubeId: item.youtube_id,
+            title: item.title || "Untitled",
+            views: item.views || 0,
+            uploadTime: item.upload_time ? new Date(item.upload_time) : new Date(),
+            status: "uploaded",
           });
           synced++;
         }
       }
-
-      res.json({ message: `Synced ${synced} shorts from CSV`, synced });
+      res.json({ message: `Synced ${synced} new Shorts from CSV`, synced });
     } catch (error) {
       res.status(500).json({ message: "Failed to sync CSV" });
     }
@@ -493,6 +603,7 @@ If users ask about something unrelated to the platform, politely redirect them t
         const defaults = {
           postsPerDay: 3,
           postTimeHour: 12,
+          intervalMinutes: 20,
           cooldownDays: 30,
           isEnabled: false
         };
@@ -505,6 +616,7 @@ If users ask about something unrelated to the platform, politely redirect them t
       res.json({
         postsPerDay: 3,
         postTimeHour: 12,
+        intervalMinutes: 20,
         cooldownDays: 30,
         isEnabled: false
       });
@@ -513,29 +625,31 @@ If users ask about something unrelated to the platform, politely redirect them t
 
   app.post("/api/scheduler/settings", async (req, res) => {
     try {
-      const { postsPerDay, postTimeHour, cooldownDays, isEnabled } = req.body;
-      
-      const existing = await db.select().from(schedulerSettings).limit(1);
-      
-      if (existing.length === 0) {
-        await db.insert(schedulerSettings).values({
-          postsPerDay: postsPerDay || 3,
-          postTimeHour: postTimeHour || 12,
-          cooldownDays: cooldownDays || 30,
-          isEnabled: isEnabled || false
-        });
-      } else {
-        await db.update(schedulerSettings)
-          .set({
-            postsPerDay: postsPerDay || 3,
-            postTimeHour: postTimeHour || 12,
-            cooldownDays: cooldownDays || 30,
-            isEnabled: isEnabled || false
-          })
-          .where(eq(schedulerSettings.id, existing[0].id));
+      const { postsPerDay, postTimeHour, intervalMinutes, cooldownDays, isEnabled } = req.body;
+      const enabled = isEnabled === true;
+      if (enabled && !fs.existsSync(youtubeTokenPath())) {
+        return res.status(400).json({ message: "Connect YouTube before enabling automatic posting." });
       }
-      
-      res.json({ message: "Settings updated" });
+      const values = {
+        postsPerDay: Math.max(1, Math.min(50, Number(postsPerDay ?? 3))),
+        postTimeHour: Math.max(0, Math.min(23, Number(postTimeHour ?? 12))),
+        intervalMinutes: Math.max(20, Math.min(1440, Number(intervalMinutes ?? 20))),
+        cooldownDays: Math.max(1, Math.min(365, Number(cooldownDays ?? 30))),
+        isEnabled: enabled,
+      };
+      const existing = await db.select().from(schedulerSettings).limit(1);
+      if (existing.length === 0) {
+        await db.insert(schedulerSettings).values(values);
+      } else {
+        await db.update(schedulerSettings).set(values).where(eq(schedulerSettings.id, existing[0].id));
+      }
+      if (enabled) {
+        startSchedulerDaemon();
+        startAutomationWorker();
+      } else {
+        stopSchedulerDaemon();
+      }
+      res.json({ message: "Settings updated", schedulerStatus: enabled ? "running" : "stopped" });
     } catch (error) {
       console.error("Failed to update scheduler settings:", error);
       res.status(500).json({ message: "Failed to update settings" });
@@ -599,7 +713,7 @@ Format: [{"title":"...","detail":"..."},...]`;
   });
 
   app.get("/api/youtube/status", (_req, res) => {
-    const tokenPath = path.resolve(process.cwd(), "automation/token.json");
+    const tokenPath = youtubeTokenPath();
     const hasToken = fs.existsSync(tokenPath);
     const hasClientSecrets = !!process.env.GOOGLE_CREDENTIALS_JSON;
     
@@ -685,7 +799,7 @@ Format: [{"title":"...","detail":"..."},...]`;
         return res.status(400).json({ message: `OAuth error: ${tokenData.error_description || tokenData.error}` });
       }
 
-      const tokenPath = path.resolve(process.cwd(), "automation/token.json");
+      const tokenPath = youtubeTokenPath();
       const tokenContent = {
         token: tokenData.access_token,
         refresh_token: tokenData.refresh_token,
@@ -700,7 +814,21 @@ Format: [{"title":"...","detail":"..."},...]`;
         expiry: new Date(Date.now() + (tokenData.expires_in * 1000)).toISOString(),
       };
 
-      fs.writeFileSync(tokenPath, JSON.stringify(tokenContent, null, 2));
+      fs.mkdirSync(path.dirname(tokenPath), { recursive: true });
+      fs.writeFileSync(tokenPath, JSON.stringify(tokenContent, null, 2), { mode: 0o600 });
+
+      const schedulerSettingsRows = await db.select().from(schedulerSettings).limit(1);
+      if (automationProcess && !automationProcess.killed) {
+        const previousWorker = automationProcess;
+        automationStopRequested = true;
+        previousWorker.once("close", () => {
+          automationStopRequested = false;
+          startAutomationWorker();
+        });
+        previousWorker.kill("SIGTERM");
+      } else if (schedulerSettingsRows[0]?.isEnabled) {
+        startAutomationWorker();
+      }
       res.json({ success: true, message: "YouTube account connected successfully" });
     } catch (error: any) {
       console.error("YouTube callback error:", error);
@@ -708,12 +836,14 @@ Format: [{"title":"...","detail":"..."},...]`;
     }
   });
 
-  app.post("/api/youtube/disconnect", (_req, res) => {
-    const tokenPath = path.resolve(process.cwd(), "automation/token.json");
-    if (fs.existsSync(tokenPath)) {
-      fs.unlinkSync(tokenPath);
-    }
-    res.json({ success: true, message: "YouTube account disconnected" });
+  app.post("/api/youtube/disconnect", async (_req, res) => {
+    const tokenPath = youtubeTokenPath();
+    if (fs.existsSync(tokenPath)) fs.unlinkSync(tokenPath);
+    stopSchedulerDaemon();
+    await db.update(schedulerSettings).set({ isEnabled: false });
+    automationStopRequested = true;
+    if (automationProcess && !automationProcess.killed) automationProcess.kill("SIGTERM");
+    res.json({ success: true, message: "YouTube account disconnected and workers stopped" });
   });
 
   // YouTube Analytics - fetch from database
@@ -747,6 +877,10 @@ Format: [{"title":"...","detail":"..."},...]`;
   });
 
   // Run scheduler manually
+  app.get("/api/scheduler/status", (_req, res) => {
+    res.json({ status: schedulerStatus, pid: schedulerProcess?.pid || null });
+  });
+
   app.post("/api/scheduler/run", (_req, res) => {
     const schedulerProcess = spawn("python3", ["-u", "automation/scheduler.py", "post"], {
       cwd: process.cwd(),
