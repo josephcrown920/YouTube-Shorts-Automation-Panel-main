@@ -71,8 +71,13 @@ def init_db() -> None:
           output_path TEXT, filename TEXT NOT NULL, title TEXT NOT NULL,
           description TEXT NOT NULL DEFAULT '', privacy TEXT NOT NULL DEFAULT 'private',
           status TEXT NOT NULL, scheduled_for TEXT, youtube_id TEXT, error TEXT,
-          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, approved_at TEXT
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, approved_at TEXT, content_sha256 TEXT
         );
+        """)
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+        if "content_sha256" not in columns:
+            conn.execute("ALTER TABLE jobs ADD COLUMN content_sha256 TEXT")
+        conn.executescript("""
         CREATE INDEX IF NOT EXISTS jobs_user_created ON jobs(user_id, created_at DESC);
         CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(status, scheduled_for, created_at);
         """)
@@ -333,20 +338,31 @@ async def upload_video(
     user_dir.mkdir(parents=True, exist_ok=True)
     destination = user_dir / f"{job_id}{suffix}"
     total = 0
+    digest = hashlib.sha256()
     try:
         with destination.open("wb") as target:
             while chunk := await file.read(1024 * 1024):
                 total += len(chunk)
                 if total > MAX_UPLOAD_BYTES:
                     raise HTTPException(413, "Video exceeds the configured upload limit")
+                digest.update(chunk)
                 target.write(chunk)
         if total == 0:
             raise HTTPException(400, "Video file is empty")
+        content_hash = digest.hexdigest()
         with db() as conn:
+            duplicate = conn.execute(
+                """SELECT id FROM jobs WHERE user_id=? AND content_sha256=?
+                AND status IN ('awaiting_approval','queued','processing','published')
+                AND created_at >= ? LIMIT 1""",
+                (user_id, content_hash, (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()),
+            ).fetchone()
+            if duplicate:
+                raise HTTPException(409, "This video was already queued or published in the last 14 days")
             conn.execute(
-                """INSERT INTO jobs(id,user_id,source_path,filename,title,description,privacy,status,created_at,updated_at)
-                VALUES(?,?,?,?,?,?, 'private','awaiting_approval',?,?)""",
-                (job_id, user_id, str(destination), Path(file.filename or "video").name, title.strip(), description.strip(), now_iso(), now_iso()),
+                """INSERT INTO jobs(id,user_id,source_path,filename,title,description,privacy,status,created_at,updated_at,content_sha256)
+                VALUES(?,?,?,?,?,?, 'private','awaiting_approval',?,?,?)""",
+                (job_id, user_id, str(destination), Path(file.filename or "video").name, title.strip(), description.strip(), now_iso(), now_iso(), content_hash),
             )
         return {"jobId": job_id, "status": "awaiting_approval", "filename": Path(file.filename or "video").name}
     except Exception:
@@ -363,6 +379,8 @@ def list_jobs(user_id: str = Depends(require_user)):
 
 @app.post("/v1/jobs/{job_id}/approve")
 def approve_job(job_id: str, body: ApproveRequest, user_id: str = Depends(require_user)):
+    if body.scheduled_for and body.scheduled_for.tzinfo is None:
+        raise HTTPException(400, "Scheduled time must include a timezone")
     scheduled = body.scheduled_for.astimezone(timezone.utc).isoformat() if body.scheduled_for else None
     with db() as conn:
         row = conn.execute("SELECT id,status FROM jobs WHERE id=? AND user_id=?", (job_id, user_id)).fetchone()
